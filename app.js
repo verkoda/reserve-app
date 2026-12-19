@@ -221,11 +221,11 @@ function metrics(t) {
     "</div>"
   );
 }
-function stateLegend() {
+function stateLegend(annualCompact=false) {
   return (
     '<div class="legend">' +
     Object.entries(STATES)
-      .map(([k, v]) => '<span class="' + k + '">● ' + v + "</span>")
+      .map(([k, v]) => '<span class="' + k + '">' + (annualCompact?'<span class="annual-legend-dot" aria-hidden="true">● </span><span class="desktop-only annual-legend-glyph" aria-hidden="true">'+STATUS_GLYPH[k]+' </span>':"● ") + v + "</span>")
       .join("") +
     "</div>"
   );
@@ -233,13 +233,15 @@ function stateLegend() {
 const STATUS_CYCLE = ["unmarked","pending","cleared"];
 const STATUS_MENU = ["unmarked","pending","cleared","partial","moved","forecast"];
 const STATUS_SHORT = {unmarked:"Unmarked",forecast:"Forecast",partial:"Partial",pending:"Pending",cleared:"Cleared",moved:"Moved"};
+// Different glyph shapes keep the desktop matrix readable without relying on color.
+const STATUS_GLYPH = {unmarked:"○",forecast:"≈",partial:"◐",pending:"◷",cleared:"✓",moved:"→"};
 function nextStatus(state) {
   const i=STATUS_CYCLE.indexOf(state);
   return i<0?"pending":STATUS_CYCLE[(i+1)%STATUS_CYCLE.length];
 }
-function statusButton(r,m,compact=false) {
+function statusButton(r,m,compact=false,annualCell=false) {
   const state=r.months[m].status;
-  return '<button type="button" class="status-cycle '+state+(compact?' compact':'')+'" data-act="cycleStatus" data-id="'+esc(r.id)+'" data-m="'+m+'" aria-label="'+esc(r.name+' '+MONTHS[m]+': '+STATES[state]+'. Tap to change to '+STATES[nextStatus(state)]+'. Hold or right-click for all statuses.')+'" aria-haspopup="dialog" title="Tap to cycle; hold for more statuses"><span aria-hidden="true">↻ </span>'+esc(compact?STATUS_SHORT[state]:STATES[state])+'</button>';
+  return '<button type="button" class="status-cycle '+state+(compact?' compact':'')+'" data-act="cycleStatus" data-id="'+esc(r.id)+'" data-m="'+m+'" aria-label="'+esc(r.name+' '+MONTHS[m]+': '+STATES[state]+'. Tap to change to '+STATES[nextStatus(state)]+'. Hold or right-click for all statuses.')+'" aria-haspopup="dialog" title="'+esc(annualCell?STATES[state]+" — click to cycle; right-click for all statuses":"Tap to cycle; hold for more statuses")+'"><span aria-hidden="true"'+(annualCell?' class="annual-status-dot"':'')+'>↻ </span>'+(annualCell?'<span class="desktop-only annual-status-glyph" aria-hidden="true">'+STATUS_GLYPH[state]+'</span>':'')+(annualCell?'<span class="annual-status-caption">'+esc(compact?STATUS_SHORT[state]:STATES[state])+'</span>':esc(compact?STATUS_SHORT[state]:STATES[state]))+'</button>';
 }
 function line(r, m) {
   let c = r.months[m],
@@ -311,9 +313,11 @@ function ledger() {
 function annual() {
   let rs = records(),
     ts = MONTHS.map((_, m) => totals(year, m));
+  // The compact desktop worksheet changes only the rendering of existing actions.
+  const group = label => '<tr class="annual-group desktop-only"><td class="sticky">'+esc(label)+'</td><td colspan="13"></td></tr>';
   const matrixRow = (r) =>
-    '<tr><td class="sticky"><button data-act="row" data-id="' +
-    r.id +
+    '<tr class="annual-data-row"><td class="sticky"><button data-act="row" data-id="' +
+    esc(r.id) +
     '">' +
     esc(r.name) +
     "</button><br><small>" +
@@ -321,43 +325,40 @@ function annual() {
     (r.annualMonth !== null ? " · " + MONTHS[r.annualMonth].slice(0, 3) : "") +
     "</small></td>" +
     r.months
-      .map(
-        (c, m) =>
-          "<td>" +
-          (applies(r, m)
-            ? '<button class="' +
-              c.status +
-              '" data-act="cell" data-id="' +
-              r.id +
-              '" data-m="' +
-              m +
-              '">' +
-              (c.amount === null ? "?" : c.amount.toFixed(2)) +
-              "</button>" + statusButton(r,m,true)
-            : "—") +
-          "</td>",
-      )
-      .join("") +
-    "<td>" +
+      .map((c,m)=>{
+        const selected=m===month?' annual-selected':'';
+        if(!applies(r,m))return '<td class="annual-inactive'+selected+'">—</td>';
+        const label=esc('Edit '+r.name+' '+MONTHS[m]+' amount and details');
+        const compact=c.amount===null?"?":Number(c.amount).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+        return '<td class="annual-value'+selected+(c.amount===null?' annual-unknown':'')+'"><div class="annual-cell-controls">'+
+          '<button type="button" class="'+c.status+'" data-act="cell" data-id="'+esc(r.id)+'" data-m="'+m+'" aria-label="'+label+'">'+
+          '<span class="annual-mobile-amount">'+(c.amount===null?"?":c.amount.toFixed(2))+'</span>'+
+          '<span class="desktop-only annual-display-amount">'+compact+'</span></button>'+
+          statusButton(r,m,true,true)+'</div></td>';
+      }).join("") +
+    '<td class="annual-row-total">' +
     money(sum(r.months.map((c, m) => amount(r, m)))) +
     "</td></tr>";
   return (
-    "<h1>" +
+    '<div class="annual-heading"><h1>' +
     year +
     " · Annual ledger</h1>" +
-    monthNav() +
-    '<div class="toolbar"><div class="group"><button class="primary" data-act="addbill">+ Bill</button><button data-act="addincome">+ Income</button></div><small>Tap an amount to edit; tap status to cycle or hold for more.</small></div><div class="panel scroll annual-scroll" data-year="'+year+'" role="region" aria-label="Scrollable annual ledger" tabindex="0"><table class="matrix annual-matrix"><colgroup><col class="annual-name-col">'+MONTHS.map(()=>'<col class="annual-month-col">').join("")+'<col class="annual-total-col"></colgroup><thead><tr><th class="sticky" scope="col">Line item / Due</th>' +
+    monthNav() + '</div>' +
+    '<div class="toolbar annual-toolbar"><div class="group"><button class="primary" data-act="addbill">+ Bill</button><button data-act="addincome">+ Income</button></div><small class="mobile-title">Tap an amount to edit; tap status to cycle or hold for more.</small><small class="desktop-only">USD · Click an amount to edit; click a symbol to cycle, right-click for all statuses.</small></div>'+
+    '<div class="panel scroll annual-scroll" data-year="'+year+'" role="region" aria-label="Scrollable annual ledger" tabindex="0"><table class="matrix annual-matrix"><colgroup><col class="annual-name-col">'+MONTHS.map(()=>'<col class="annual-month-col">').join("")+'<col class="annual-total-col"></colgroup><thead><tr><th class="sticky" scope="col">Line item / Due</th>' +
     MONTHS.map((n,m) => '<th scope="col" data-month="'+m+'"'+(m===month?' class="selected-month" aria-current="date"':'')+'>' + n.slice(0, 3).toUpperCase() + "</th>").join("") +
-    '<th scope="col">Annual</th></tr></thead><tbody>' +
+    '<th scope="col">Annual</th></tr></thead><tbody>' + group("Bills") +
     rs
       .filter((r) => r.kind === "bill")
       .sort((a, b) => (dueDay(a,a.annualMonth??month) ?? 99) - (dueDay(b,b.annualMonth??month) ?? 99))
       .map(matrixRow)
       .join("") +
+    group("Income") +
     rs
       .filter((r) => r.kind === "income")
       .map(matrixRow)
       .join("") +
+    group("Totals") +
     [
       ["Gross pay", "income"],
       ["Gross bills", "bills"],
@@ -366,17 +367,17 @@ function annual() {
     ]
       .map(
         ([n, k]) =>
-          '<tr class="summary"><td class="sticky">' +
+          '<tr class="summary'+(k==="after"?' annual-net':'')+'"><td class="sticky">' +
           n +
           "</td>" +
-          ts.map((t) => "<td>" + money(t[k]) + "</td>").join("") +
-          "<td>" +
+          ts.map((t,m) => '<td'+(m===month?' class="annual-selected"':'')+'>' + money(t[k]) + "</td>").join("") +
+          '<td class="annual-row-total">' +
           money(sum(ts.map((t) => t[k]))) +
           "</td></tr>",
       )
       .join("") +
     "</tbody></table></div>" +
-    stateLegend() +
+    stateLegend(true) +
     '<div class="notice">Annual sums include all 12 months; blank amounts are unknown, not confirmed zero. Forecasts remain labeled.</div>'
   );
 }
@@ -469,8 +470,8 @@ function calendar() {
   return '<div class="calendar-workspace"><h1>'+MONTHS[month]+' '+year+' · Bill calendar</h1>'+monthNav()+
     '<div class="calendar-exports no-print"><button data-act="ics">Export .ICS</button><button class="primary" data-act="print">Export PDF</button></div>'+
     '<div class="panel calendar-month-card no-print">'+compact+'<div class="calendar-key"><span><i class="calendar-dot bill"></i> Bills</span><span><i class="calendar-dot income"></i> Income</span></div></div>'+
-    '<section id="calendar-day-panel" class="panel calendar-day-panel no-print" aria-live="polite" aria-label="Selected day">'+calendarDayPanel(ev,selected)+'</section>'+
-    '<div class="no-print">'+undatedPanel+'<details class="panel calendar-month-summary"><summary>Month summary</summary>'+metrics+stateLegend()+'<small>Detail items are not included in tracked bills. Partial payments are not subtracted from the not-cleared scheduled total.</small></details></div>'+printGrid+'</div>';
+    '<div class="calendar-side no-print"><section id="calendar-day-panel" class="panel calendar-day-panel no-print" aria-live="polite" aria-label="Selected day">'+calendarDayPanel(ev,selected)+'</section>'+
+    '<div class="calendar-summary-area no-print">'+undatedPanel+'<details class="panel calendar-month-summary"><summary>Month summary</summary>'+metrics+stateLegend()+'<small>Detail items are not included in tracked bills. Partial payments are not subtracted from the not-cleared scheduled total.</small></details></div></div>'+printGrid+'</div>';
 }
 // Presentation-only helpers: no payoff forecasts or account-type assumptions.
 function debtFigures(d){

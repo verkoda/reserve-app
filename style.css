@@ -1934,14 +1934,19 @@ dt {
   .ledger-total strong{font-size:18px;color:var(--ink);overflow-wrap:anywhere}
   /* Wider tables use the workspace; still scroll independently when needed. */
   .annual-scroll{max-height:calc(100dvh - 200px);min-height:160px;touch-action:auto}
-  .annual-matrix{--name-width:154px;--month-width:105px;--annual-width:124px}
-  .calendar-workspace{max-width:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:12px;align-items:start}
-  .calendar-workspace h1{grid-column:1/-1}
-  .calendar-workspace .month-nav{grid-column:1;margin:0}
-  .calendar-workspace .calendar-exports{grid-column:2;margin:0;flex-wrap:wrap}
-  .calendar-workspace .calendar-month-card{grid-column:1;grid-row:3/5;padding:16px}
-  .calendar-workspace .calendar-day-panel{grid-column:2;grid-row:3;margin:0}
-  .calendar-workspace>div.no-print:not(.calendar-exports):not(.calendar-month-card){grid-column:2;grid-row:4;min-width:0}
+  /* Explicit named areas avoid the accidental month-navigation/summary collision.
+     Agenda and summary are one independently stacked right column. */
+  .calendar-workspace{
+    max-width:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+    grid-template-areas:"heading heading" "nav exports" "month side";gap:12px;align-items:start;
+  }
+  .calendar-workspace>h1{grid-area:heading;min-width:0}
+  .calendar-workspace>.month-nav{grid-area:nav;margin:0;min-width:0}
+  .calendar-workspace>.calendar-exports{grid-area:exports;margin:0;flex-wrap:wrap;min-width:0}
+  .calendar-workspace>.calendar-month-card{grid-area:month;padding:16px;min-width:0}
+  .calendar-workspace>.calendar-side{grid-area:side;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  .calendar-side>.calendar-day-panel,.calendar-side .calendar-summary-area>.panel{margin:0}
+  .calendar-side .calendar-summary-area{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
   .calendar-month-grid .calendar-day{height:clamp(52px,5vw,82px);font-size:17px}
   .calendar-workspace .calendar-weekday{font-size:12px}
   .trend-workspace{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:14px}
@@ -1988,5 +1993,79 @@ dt {
   body:is(.light,:not(.light)) .income-section .ledger .line{
     grid-template-columns:42px minmax(0,1fr) minmax(90px,auto);
   }
-  .annual-matrix{--month-width:max(105px,calc((100vw - var(--desktop-rail) - 2 * var(--desktop-gutter) - 280px) / 12))}
+}
+
+/* Desktop review refinement — one readable value + compact, independently
+   actionable status glyph per cell. Touch-first and print keep text statuses. */
+.annual-heading,.annual-cell-controls,.calendar-side{display:contents}
+/* Keep the original mobile text label; dark annual styles normally turn
+   direct span children into the small circular status marker. */
+@media screen{
+  body:not(.light) .annual-matrix td:not(.sticky) button[data-act="cycleStatus"]>.annual-status-caption{
+    display:inline;width:auto;height:auto;flex:0 1 auto;border-radius:0;
+    font-size:inherit;line-height:inherit;background:none;
+  }
+}
+@media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .annual-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .annual-heading .month-nav{margin:0;justify-content:flex-end}
+  .annual-toolbar{margin:12px 0 8px}
+  .annual-scroll{scroll-padding-top:38px;max-height:max(200px,calc(100dvh - 180px));margin-top:8px}
+  .annual-matrix{
+    --name-width:166px;--annual-width:122px;
+    /* The table fills its actual scroll container rather than estimating the viewport.
+       Only narrower workspaces need horizontal scroll. */
+    width:100%;min-width:calc(var(--name-width) + 12 * 89px + var(--annual-width));table-layout:fixed;
+    font-size:12px;
+  }
+  .annual-matrix .annual-month-col{width:auto}
+  .annual-matrix th{height:34px;text-align:center;font-size:11px;letter-spacing:.045em;padding:6px 4px}
+  .annual-matrix th.sticky{text-align:left;padding-left:12px}
+  .annual-matrix td{padding:3px 5px;white-space:normal;overflow-wrap:anywhere}
+  .annual-matrix .annual-data-row td{height:38px}
+  .annual-matrix .sticky{padding:5px 10px}
+  .annual-matrix .sticky button{min-height:19px;padding:0;border:0;background:none;color:var(--ink);font-weight:650;font-size:12px;line-height:1.15}
+  .annual-matrix .sticky small{font-size:10px;line-height:1.1;margin-top:3px}
+  .annual-matrix .annual-cell-controls{
+    display:grid;grid-template-columns:minmax(0,1fr) 23px;gap:3px;align-items:center;min-width:0;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button[data-act="cell"]{
+    width:100%;min-width:0;min-height:30px;padding:3px 0;border:1px solid transparent;border-radius:5px;
+    font-size:12px;line-height:1.2;color:var(--ink);font-weight:560;letter-spacing:-.015em;text-align:right;
+    white-space:normal;overflow-wrap:anywhere;background:none;box-shadow:none;
+  }
+  .annual-matrix .annual-mobile-amount,.annual-matrix .annual-status-dot,.annual-matrix .annual-status-caption,.annual-scroll+.legend .annual-legend-dot{display:none!important}
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button.status-cycle{
+    display:grid;place-items:center;width:23px;min-width:23px;max-width:23px;height:28px;min-height:28px;margin:0;padding:0;gap:0;
+    font-size:0;line-height:1;border:1px solid transparent;border-radius:6px;background:none;color:var(--status);
+    box-shadow:none;overflow:hidden;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button.status-cycle>.annual-status-glyph{
+    display:grid!important;place-items:center;width:auto;height:auto;flex:none;
+    background:none;border:0;border-radius:0;color:inherit;font-size:16px;font-weight:700;line-height:1;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button:hover{
+    background:color-mix(in srgb,var(--jade) 9%,transparent);border-color:color-mix(in srgb,var(--jade) 45%,transparent);
+  }
+  body:is(.light,:not(.light)) .annual-matrix button:focus-visible{outline:2px solid var(--jade);outline-offset:-2px}
+  body:is(.light,:not(.light)) .annual-matrix .annual-unknown .annual-cell-controls button[data-act="cell"]{color:var(--muted);font-style:italic}
+  .annual-matrix .annual-inactive{text-align:center;color:var(--muted);opacity:.7}
+  .annual-matrix .annual-group.desktop-only{display:table-row!important}
+  body:is(.light,:not(.light)) .annual-matrix tbody tr.annual-group td{
+    height:26px;padding:4px 10px;background:var(--raised);color:var(--muted);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.09em;border-bottom-color:var(--line);
+  }
+  body:not(.light) .annual-matrix tbody tr.annual-group td{background:#211915;color:var(--highlight)}
+  body:not(.light) .annual-matrix tbody tr td.annual-selected{background:#2A2119}
+  body.light .annual-matrix tbody tr td.annual-selected{background:#F0DCC1}
+  body:not(.light) .annual-matrix th.selected-month{background:#3B281C;color:var(--highlight)}
+  body.light .annual-matrix th.selected-month{background:#E5C6A1;color:var(--jade)}
+  .annual-matrix .annual-row-total{font-weight:650;color:var(--ink)}
+  body:not(.light) .annual-matrix tbody .annual-data-row td.annual-row-total{background:#211915;color:var(--highlight)}
+  body.light .annual-matrix tbody .annual-data-row td.annual-row-total{background:#F1E3CD}
+  .annual-matrix .summary td{height:32px;font-size:11px}
+  body:not(.light) .annual-matrix tbody .annual-net td{background:#35251A;color:var(--highlight);border-top:1px solid #AB806B}
+  body.light .annual-matrix tbody .annual-net td{background:#E9CCAB;color:var(--ink);border-top:1px solid #A86535}
+  .annual-scroll+.legend{padding:5px 0;column-gap:16px;row-gap:5px;align-items:center}
+  .annual-scroll+.legend>span{display:inline-flex;gap:5px;align-items:center}
+  .annual-scroll+.legend .annual-legend-glyph{font-size:15px;font-weight:700}
 }
