@@ -1,5 +1,5 @@
-@font-face{font-family:Manrope;src:url("/assets/manrope.ttf?v=0.0.39") format("truetype");font-weight:200 800;font-display:swap}
-@font-face{font-family:Inter;src:url("/assets/inter.ttf?v=0.0.39") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:Manrope;src:url("/assets/manrope.ttf?v=0.0.40") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:Inter;src:url("/assets/inter.ttf?v=0.0.40") format("truetype");font-weight:100 900;font-display:swap}
 :root {
   color-scheme: dark;
   --bg: #29211e;
@@ -1098,7 +1098,7 @@ dt {
    --metal-edge:linear-gradient(155deg,#FFCE9EAB,#794124C9 23%,#57260E65 62%,#794124B0);
    --metal-face:linear-gradient(175deg,#794124A6,#57260EB0 19%,#27180F 65%,#190B02 84%,#79412488);
  }
- body:not(.light)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0A0605 url("/assets/patina-glass.svg?v=0.0.39") center/cover no-repeat}
+ body:not(.light)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0A0605 url("/assets/patina-glass.svg?v=0.0.40") center/cover no-repeat}
  body:not(.light) header{background:linear-gradient(115deg,#190B0233,#0A060566 80%);border-bottom:1px solid #79412446}
  body:not(.light) .wordmark{letter-spacing:.035em;font-weight:700}
  body:not(.light) .brand .eyebrow{letter-spacing:.13em}
@@ -1198,7 +1198,7 @@ dt {
    --copper-finish:linear-gradient(172deg,#C4A693 0%,#A86F50 7%,#794124 23%,#57260E 52%,#3D1C09 78%,#794124 100%);
    --copper-highlight:#D6A17C;
  }
- body:not(.light)::before{background:#0A0605 url("/assets/blackened-copper.png?v=0.0.39") center/cover no-repeat}
+ body:not(.light)::before{background:#0A0605 url("/assets/blackened-copper.png?v=0.0.40") center/cover no-repeat}
  body:not(.light) header{background:linear-gradient(180deg,#0A06052E,#0A06056B);border-bottom-color:#79412450}
  body:not(.light) .panel,body:not(.light) .metric{
    background:var(--blackened-glass);border-color:#79412455;
@@ -1788,4 +1788,284 @@ dt {
 @media screen and (any-pointer:coarse){
   html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:pan-x pan-y}
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),select,textarea{font-size:max(16px,1em)}
+}
+
+/* v0.0.40 — Desktop presentation. One shell and one ledger model.
+   Keep the existing phone/tablet/print styles outside the precise-pointer
+   desktop media query. Wrappers are layout-only on smaller or touch screens. */
+.ledger-heading,.ledger-title,.ledger-columns,.ledger-section,.settings-workspace{display:contents}
+.desktop-only{display:none!important}
+@media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+  body{
+    --desktop-rail:clamp(196px,15vw,232px);
+    --desktop-gutter:clamp(20px,2.2vw,36px);
+    padding-left:var(--desktop-rail);padding-right:0;
+  }
+  /* Header and existing nav remain singular, preserving focus and view state. */
+  body:is(.light,:not(.light)) header{
+    display:flex;flex-direction:column;justify-content:space-between;align-items:stretch;
+    position:fixed;inset:0 auto 0 0;width:var(--desktop-rail);
+    padding:28px 16px 18px;z-index:12;border:0;border-right:1px solid var(--line);
+  }
+  body:not(.light) header{background:linear-gradient(150deg,#27180F,#0A0605 58%,#190B02);box-shadow:none}
+  body.light header{background:linear-gradient(155deg,#FFF8E9,#EEDBC0);box-shadow:none}
+  header .brand{gap:9px;align-items:center}
+  header .brand img{width:43px;height:43px;flex:none}
+  body:is(.light,:not(.light)) header .wordmark{font-size:23px;white-space:nowrap;letter-spacing:-.025em}
+  body:is(.light,:not(.light)) header .brand .eyebrow{font-size:9px;letter-spacing:.045em;white-space:normal}
+  header .header-controls{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:7px;align-items:center;
+    padding-top:12px;border-top:1px solid var(--line);width:100%;
+  }
+  #save-indicator{width:auto;justify-content:flex-start;min-height:26px;height:30px;font-size:13px}
+  header .header-controls #theme{width:100%;min-width:0;font-size:13px;text-align:left;white-space:normal}
+  #theme::after{content:" Light appearance";font-size:12px}
+  body.light #theme::after{content:" Dark appearance"}
+  header .header-controls>small{font-size:11px}
+  body:is(.light,:not(.light)) nav{
+    inset:108px auto 144px 0;transform:none;width:var(--desktop-rail);padding:0 12px;
+    border:0;border-radius:0;box-shadow:none;background:none;display:block;z-index:13;
+    overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  }
+  body:is(.light,:not(.light)) .nav-rail{
+    display:grid;grid-template-columns:minmax(0,1fr);gap:6px;
+    width:100%;max-width:none;padding:0;
+  }
+  body:is(.light,:not(.light)) .nav-rail::after{content:none}
+  body:is(.light,:not(.light)) nav button{
+    position:relative;display:flex;flex-direction:row;align-items:center;justify-content:flex-start;
+    gap:12px;max-width:none;width:100%;min-height:48px;padding:11px 14px;
+    border:1px solid transparent;border-radius:11px;font-size:15px;white-space:nowrap;
+  }
+  body:is(.light,:not(.light)) nav .nav-icon{display:block;width:21px;height:21px;flex:none}
+  body:not(.light) nav button.active{
+    background:linear-gradient(145deg,#79412452,#190B02 78%);border-color:#794124BB;
+    color:var(--highlight);
+  }
+  body.light nav button.active{background:var(--ivory-copper);border-color:#B97946;color:#FFF8E9}
+  body:is(.light,:not(.light)) nav button.active::before{
+    content:"";position:absolute;left:0;top:22%;bottom:22%;width:3px;
+    border-radius:3px;background:currentColor;
+  }
+  nav button:hover{border-color:var(--jade)}
+  body:is(.light,:not(.light)) main{
+    width:100%;max-width:1860px;margin:0 auto;min-width:0;
+    padding:28px var(--desktop-gutter) 36px;
+  }
+  body:is(.light,:not(.light)) #alert:not(:empty){
+    left:calc((100% + var(--desktop-rail))/2);bottom:20px;
+    width:min(520px,calc(100% - var(--desktop-rail) - 32px));z-index:14;
+  }
+  body .desktop-only{display:inline!important}
+  body .mobile-title{display:none!important}
+  .ledger-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .ledger-title{display:block;min-width:0}
+  .ledger-title .eyebrow{font-size:13px;text-transform:none;letter-spacing:0}
+  body:is(.light,:not(.light)) .ledger-title h1{font-size:clamp(32px,3vw,44px);line-height:1.15}
+  .ledger-heading .month-nav{margin:0;justify-content:flex-end}
+  .ledger-heading .month-nav .group{flex-wrap:wrap}
+  /* Shared amounts, reconciliation and status calculations remain unchanged. */
+  body:is(.light,:not(.light)) .ledger-metrics{
+    grid-template-columns:repeat(2,minmax(0,1fr));margin:18px 0 10px;align-items:stretch;
+  }
+  body:is(.light,:not(.light)) .ledger-metrics .ledger-debt-metric{display:none}
+  body:is(.light,:not(.light)) .ledger-metrics .metric{
+    min-width:0;grid-column:auto;order:0;overflow-wrap:anywhere;
+  }
+  body:is(.light,:not(.light)) .ledger-metrics .metric-hero{
+    grid-column:auto;order:0;min-height:0;
+  }
+  body:not(.light) .ledger-metrics .metric:not(.still-due){padding:19px 18px}
+  body:not(.light) .ledger-metrics .metric-hero strong{font-size:clamp(25px,2.7vw,43px)}
+  body.light .ledger-metrics .metric-hero strong{font-size:clamp(25px,2.7vw,43px)}
+  body.light .ledger-metrics .metric:not(.metric-hero):not(.still-due):not(.ledger-debt-metric){
+    display:block;padding:19px 18px;
+  }
+  body.light .ledger-metrics .ivory-metric-icon{display:none}
+  body:is(.light,:not(.light)) .ledger-metrics .metric:not(.metric-hero) strong{
+    font-size:clamp(21px,2.0vw,32px);line-height:1.15;overflow-wrap:anywhere;
+  }
+  body:is(.light,:not(.light)) .ledger-metrics .still-due{
+    grid-column:auto;order:0;align-content:center;gap:8px;padding:14px 18px;min-width:0;
+  }
+  body:not(.light) .ledger-metrics .still-due{border-top:0;border-left:1px solid #79412466}
+  .ledger-metrics .still-due-top{display:grid;gap:6px}
+  .ledger-metrics .still-due-side{display:flex;align-items:center;justify-content:space-between;text-align:left;flex-wrap:wrap;gap:4px}
+  .ledger-metrics .still-due-bottom{align-items:flex-start;flex-wrap:wrap;gap:3px;font-size:11px}
+  .ledger-metrics .clear-progress-track{width:100%;min-width:0}
+  .ledger-columns{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start;margin:10px 0 20px}
+  .ledger-section{display:block;min-width:0}
+  .ledger-section .toolbar{margin:10px 0;min-height:44px}
+  .ledger-section .toolbar h2{font-size:22px}
+  body:is(.light,:not(.light)) .ledger-section .ledger{
+    display:grid;gap:5px;margin:0;padding:0;background:transparent;border:0;box-shadow:none;overflow:visible;
+  }
+  body:is(.light,:not(.light)) .ledger-section .ledger .line{
+    grid-template-columns:38px minmax(0,1fr) minmax(76px,auto) minmax(96px,118px);
+    grid-template-areas:"day name amount status" "day detail amount status";
+    gap:0 10px;min-height:59px;padding:7px 10px;border-radius:12px;
+  }
+  body.light .ledger-section .ledger .line{
+    border:1px solid #D6B697;background:var(--ivory-paper);
+    box-shadow:0 2px 6px #74421B18,inset 0 1px 0 #FFFFFFB3;
+  }
+  body.light .ledger-section .ledger .line:hover{background:#F3E0C5}
+  body:is(.light,:not(.light)) .ledger-section .ledger .day{
+    grid-area:day;width:36px;height:36px;border-radius:9px;font-size:12px;
+  }
+  body:is(.light,:not(.light)) .ledger-section .ledger .bar{display:none}
+  body:is(.light,:not(.light)) .ledger-section .line-info{display:contents}
+  body:is(.light,:not(.light)) .ledger-section .line-name{grid-area:name;font-size:15px;align-self:center;min-width:0}
+  body:is(.light,:not(.light)) .ledger-section .line-detail{grid-area:detail;font-size:11px;align-self:start}
+  body:is(.light,:not(.light)) .ledger-section .ledger .amount{
+    grid-area:amount;color:var(--status);font-size:15px;min-width:0;max-width:100%;
+    white-space:normal;overflow-wrap:anywhere;text-align:right;padding-inline:0;
+  }
+  body:is(.light,:not(.light)) .ledger-section .line .status-cycle{
+    grid-area:status;justify-self:stretch;align-self:center;min-width:0;max-width:none;
+    font-size:11px;line-height:1.2;min-height:36px;margin:0;white-space:normal;
+    border-radius:9px;padding:6px 7px;overflow-wrap:anywhere;
+  }
+  .ledger-section .status-cycle span{font-size:0;width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+  .ledger-section .ledger-total.desktop-only{
+    display:flex!important;justify-content:space-between;align-items:baseline;gap:8px;
+    border-top:1px solid var(--line);padding:12px 6px;margin-top:10px;color:var(--muted);font-size:13px;
+  }
+  .ledger-total strong{font-size:18px;color:var(--ink);overflow-wrap:anywhere}
+  /* Wider tables use the workspace; still scroll independently when needed. */
+  .annual-scroll{max-height:calc(100dvh - 200px);min-height:160px;touch-action:auto}
+  /* Explicit named areas avoid the accidental month-navigation/summary collision.
+     Agenda and summary are one independently stacked right column. */
+  .calendar-workspace{
+    max-width:none;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);
+    grid-template-areas:"heading heading" "nav exports" "month side";gap:12px;align-items:start;
+  }
+  .calendar-workspace>h1{grid-area:heading;min-width:0}
+  .calendar-workspace>.month-nav{grid-area:nav;margin:0;min-width:0}
+  .calendar-workspace>.calendar-exports{grid-area:exports;margin:0;flex-wrap:wrap;min-width:0}
+  .calendar-workspace>.calendar-month-card{grid-area:month;padding:16px;min-width:0}
+  .calendar-workspace>.calendar-side{grid-area:side;display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  .calendar-side>.calendar-day-panel,.calendar-side .calendar-summary-area>.panel{margin:0}
+  .calendar-side .calendar-summary-area{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+  .calendar-month-grid .calendar-day{height:clamp(52px,5vw,82px);font-size:17px}
+  .calendar-workspace .calendar-weekday{font-size:12px}
+  .trend-workspace{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start;gap:14px}
+  .trend-workspace>div:first-child,.trend-workspace>.trend-controls,.trend-workspace>.trend-raw{grid-column:1/-1}
+  .trend-controls{display:flex;align-items:end;flex-wrap:wrap}
+  .trend-controls>label{flex:1;min-width:150px}
+  .trend-controls>.trend-control-pair{flex:1;min-width:240px}
+  .trend-controls>small{flex-basis:100%}
+  .trend-workspace .trend-chart{max-height:none}
+  .settings-workspace{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:start}
+  .settings-workspace>h1,.settings-workspace>small{grid-column:1/-1}
+  .settings-workspace>.panel{margin:0;min-width:0}
+  .settings-workspace>.panel:last-of-type{grid-column:1/-1}
+  /* The monthly editor stays modal (draft and revision safeguards intact),
+     but moves to the right and leaves the ledger visible behind it. */
+  #editor.viewport-fit[open]:has(#amount-preview){
+    left:var(--desktop-editor-left,auto);right:var(--desktop-editor-right,var(--desktop-gutter));top:var(--desktop-editor-top,50%);translate:0 var(--desktop-editor-translate,-50%);
+    width:min(440px,calc(100vw - var(--desktop-rail) - 2 * var(--desktop-gutter)));
+  }
+  body:not(.light) #editor[open]:has(#amount-preview)::backdrop{background:#0A060526}
+  body.light #editor[open]:has(#amount-preview)::backdrop{background:#38231524}
+}
+@media screen and (min-width:1240px) and (hover:hover) and (pointer:fine){
+  body:is(.light,:not(.light)) .ledger-metrics{grid-template-columns:1.12fr 1fr 1fr 1.2fr}
+  body:not(.light) .ledger-metrics .metric:not(.still-due){padding:20px 15px}
+  body.light .ledger-metrics .metric:not(.metric-hero):not(.still-due):not(.ledger-debt-metric){padding:20px 15px}
+  .ledger-columns{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(16px,1.6vw,28px)}
+  body:is(.light,:not(.light)) .income-section .ledger .line{
+    grid-template-columns:36px minmax(0,1fr) minmax(76px,auto);
+    grid-template-areas:"day name amount" "day detail amount" "day status amount";
+    min-height:66px;
+  }
+  body:is(.light,:not(.light)) .income-section .line .status-cycle{justify-self:start;min-height:26px;font-size:10px}
+  body:is(.light,:not(.light)) .income-section .toolbar .group{gap:5px}
+  .income-section .toolbar button{padding-inline:8px;font-size:13px}
+  #editor.viewport-fit[open]:has(#amount-preview){
+    width:var(--desktop-editor-width,clamp(340px,calc((100vw - var(--desktop-rail) - 3 * var(--desktop-gutter)) / 2.6),480px));
+  }
+}
+@media screen and (min-width:1600px) and (hover:hover) and (pointer:fine){
+  body:is(.light,:not(.light)) .ledger-section .ledger .line{
+    grid-template-columns:42px minmax(0,1fr) minmax(90px,auto) minmax(130px,150px);
+  }
+  body:is(.light,:not(.light)) .income-section .ledger .line{
+    grid-template-columns:42px minmax(0,1fr) minmax(90px,auto);
+  }
+}
+
+/* Desktop review refinement — one readable value + compact, independently
+   actionable status glyph per cell. Touch-first and print keep text statuses. */
+.annual-heading,.annual-cell-controls,.calendar-side{display:contents}
+/* Keep the original mobile text label; dark annual styles normally turn
+   direct span children into the small circular status marker. */
+@media screen{
+  body:not(.light) .annual-matrix td:not(.sticky) button[data-act="cycleStatus"]>.annual-status-caption{
+    display:inline;width:auto;height:auto;flex:0 1 auto;border-radius:0;
+    font-size:inherit;line-height:inherit;background:none;
+  }
+}
+@media screen and (min-width:1024px) and (hover:hover) and (pointer:fine){
+  .annual-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .annual-heading .month-nav{margin:0;justify-content:flex-end}
+  .annual-toolbar{margin:12px 0 8px}
+  .annual-scroll{scroll-padding-top:38px;max-height:max(200px,calc(100dvh - 180px));margin-top:8px}
+  .annual-matrix{
+    --name-width:166px;--annual-width:122px;
+    /* The table fills its actual scroll container rather than estimating the viewport.
+       Only narrower workspaces need horizontal scroll. */
+    width:100%;min-width:calc(var(--name-width) + 12 * 89px + var(--annual-width));table-layout:fixed;
+    font-size:12px;
+  }
+  .annual-matrix .annual-month-col{width:auto}
+  .annual-matrix th{height:34px;text-align:center;font-size:11px;letter-spacing:.045em;padding:6px 4px}
+  .annual-matrix th.sticky{text-align:left;padding-left:12px}
+  .annual-matrix td{padding:3px 5px;white-space:normal;overflow-wrap:anywhere}
+  .annual-matrix .annual-data-row td{height:38px}
+  .annual-matrix .sticky{padding:5px 10px}
+  .annual-matrix .sticky button{min-height:19px;padding:0;border:0;background:none;color:var(--ink);font-weight:650;font-size:12px;line-height:1.15}
+  .annual-matrix .sticky small{font-size:10px;line-height:1.1;margin-top:3px}
+  .annual-matrix .annual-cell-controls{
+    display:grid;grid-template-columns:minmax(0,1fr) 23px;gap:3px;align-items:center;min-width:0;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button[data-act="cell"]{
+    width:100%;min-width:0;min-height:30px;padding:3px 0;border:1px solid transparent;border-radius:5px;
+    font-size:12px;line-height:1.2;color:var(--ink);font-weight:560;letter-spacing:-.015em;text-align:right;
+    white-space:normal;overflow-wrap:anywhere;background:none;box-shadow:none;
+  }
+  .annual-matrix .annual-mobile-amount,.annual-matrix .annual-status-dot,.annual-matrix .annual-status-caption,.annual-scroll+.legend .annual-legend-dot{display:none!important}
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button.status-cycle{
+    display:grid;place-items:center;width:23px;min-width:23px;max-width:23px;height:28px;min-height:28px;margin:0;padding:0;gap:0;
+    font-size:0;line-height:1;border:1px solid transparent;border-radius:6px;background:none;color:var(--status);
+    box-shadow:none;overflow:hidden;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button.status-cycle>.annual-status-glyph{
+    display:grid!important;place-items:center;width:auto;height:auto;flex:none;
+    background:none;border:0;border-radius:0;color:inherit;font-size:16px;font-weight:700;line-height:1;
+  }
+  body:is(.light,:not(.light)) .annual-matrix td:not(.sticky) .annual-cell-controls button:hover{
+    background:color-mix(in srgb,var(--jade) 9%,transparent);border-color:color-mix(in srgb,var(--jade) 45%,transparent);
+  }
+  body:is(.light,:not(.light)) .annual-matrix button:focus-visible{outline:2px solid var(--jade);outline-offset:-2px}
+  body:is(.light,:not(.light)) .annual-matrix .annual-unknown .annual-cell-controls button[data-act="cell"]{color:var(--muted);font-style:italic}
+  .annual-matrix .annual-inactive{text-align:center;color:var(--muted);opacity:.7}
+  .annual-matrix .annual-group.desktop-only{display:table-row!important}
+  body:is(.light,:not(.light)) .annual-matrix tbody tr.annual-group td{
+    height:26px;padding:4px 10px;background:var(--raised);color:var(--muted);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.09em;border-bottom-color:var(--line);
+  }
+  body:not(.light) .annual-matrix tbody tr.annual-group td{background:#211915;color:var(--highlight)}
+  body:not(.light) .annual-matrix tbody tr td.annual-selected{background:#2A2119}
+  body.light .annual-matrix tbody tr td.annual-selected{background:#F0DCC1}
+  body:not(.light) .annual-matrix th.selected-month{background:#3B281C;color:var(--highlight)}
+  body.light .annual-matrix th.selected-month{background:#E5C6A1;color:var(--jade)}
+  .annual-matrix .annual-row-total{font-weight:650;color:var(--ink)}
+  body:not(.light) .annual-matrix tbody .annual-data-row td.annual-row-total{background:#211915;color:var(--highlight)}
+  body.light .annual-matrix tbody .annual-data-row td.annual-row-total{background:#F1E3CD}
+  .annual-matrix .summary td{height:32px;font-size:11px}
+  body:not(.light) .annual-matrix tbody .annual-net td{background:#35251A;color:var(--highlight);border-top:1px solid #AB806B}
+  body.light .annual-matrix tbody .annual-net td{background:#E9CCAB;color:var(--ink);border-top:1px solid #A86535}
+  .annual-scroll+.legend{padding:5px 0;column-gap:16px;row-gap:5px;align-items:center}
+  .annual-scroll+.legend>span{display:inline-flex;gap:5px;align-items:center}
+  .annual-scroll+.legend .annual-legend-glyph{font-size:15px;font-weight:700}
 }
