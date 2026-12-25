@@ -1,7 +1,7 @@
 "use strict";
 // Cache only the public repository's static shell. Never intercept API,
  // exports, POST requests, arbitrary URLs, or authenticated ledger data.
-const VERSION="0.0.40";
+const VERSION="0.0.41";
 const PREFIX="reserve-shell-";
 const CACHE=PREFIX+VERSION;
 const versioned=path=>path+"?v="+VERSION;
@@ -14,7 +14,7 @@ const STATIC_PATHS=[
 const ASSETS=new Set(STATIC_PATHS.map(versioned));
 async function populate(){
   const cache=await caches.open(CACHE);
-  await cache.addAll([HTML,...ASSETS].map(path=>new Request(path,{cache:"no-store",credentials:"same-origin"})));
+  await cache.addAll([HTML,...ASSETS].map(path=>new Request(path,{cache:"no-store",redirect:"error",credentials:"same-origin"})));
 }
 self.addEventListener("install",event=>event.waitUntil((async()=>{
   try{await populate();}catch(_){} // Push still works if shell prefetch fails.

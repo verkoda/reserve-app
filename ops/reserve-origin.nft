@@ -1,0 +1,9 @@
+# Supplement the running ruleset, never flush it. Root runs tailscaled.
+# UID 1000 is the existing database owner and deployment health checker.
+table inet reserve_origin {
+    chain local_output {
+        type filter hook output priority filter; policy accept;
+        meta skuid { 0, 1000 } return
+        ip daddr 127.0.0.1 tcp dport 8775 reject
+    }
+}

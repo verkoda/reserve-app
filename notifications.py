@@ -96,11 +96,12 @@ def transport_config():
         return None
 
 
-def public_status(db):
+def public_status(db, scope=""):
     conf = transport_config()
     return dict(available=bool(conf), publicKey=conf["public"] if conf else None,
-                defaults=DEFAULTS, devices=[dict(id=i,prefs=settings(json.loads(p)),lastResult=r)
-                for i,p,r in db.execute("select id,prefs,last_result from push_devices")])
+                defaults=DEFAULTS, devices=[dict(id=i.removeprefix(scope),prefs=settings(json.loads(p)),lastResult=r)
+                for i,p,r in db.execute("select id,prefs,last_result from push_devices")
+                if i.rpartition(":")[0] == scope.rstrip(":")])
 
 
 def send_push(sub, payload, conf, ttl):
@@ -377,9 +378,9 @@ def tick(db, now, conf, sender=None, clock=None, state=None):
         prune_cooldowns(db,cutoff)
 
 
-def change(db, body):
+def change(db, body, scope=""):
     action=body.get("action")
-    ident=device_id(body.get("id"))
+    ident=scope+device_id(body.get("id"))
     now=int(time.time())
     if action=="disable":
         with db:
@@ -389,7 +390,7 @@ def change(db, body):
             if old and now-old[1]<TEST_COOLDOWN:
                 remember_test(db,ident,old[0],old[1])
             db.execute("delete from push_devices where id=?",(ident,))
-        return public_status(db)
+        return public_status(db, scope)
     conf=transport_config()
     check(conf is not None,"Push transport not configured on Core")
     if action=="enable":
@@ -402,6 +403,8 @@ def change(db, body):
             db.execute("begin immediate")
             prune_cooldowns(db,now)
             source=db.execute("select id,last_test from push_devices where endpoint=?",(endpoint,)).fetchone()
+            check(not source or source[0].rpartition(":")[0] == scope.rstrip(":"),
+                  "Disable reminders in the original account before switching accounts")
             target=db.execute("select endpoint,last_test,subscription,prefs from push_devices where id=?",(ident,)).fetchone()
             prefs=merge_settings(incoming,json.loads(target[3]) if target and json.loads(target[2])==sub else None)
             last=recent_test(db,ident,endpoint,max(source[1] if source else 0,target[1] if target else 0))
@@ -436,10 +439,10 @@ def change(db, body):
             remember_test(db,ident,found[2],now)
             db.execute("update push_devices set last_test=? where id=?",(now,ident))
         result=deliver(db,ident,json.loads(found[0]),"test:"+str(now),payload("RESERVE notifications","Your notification channel is working if you can read this.","test"),conf,ttl=120,now=now)
-        return dict(**public_status(db),testResult=result)
+        return dict(**public_status(db, scope),testResult=result)
     else:
         raise ValueError("Unknown notification action")
-    return public_status(db)
+    return public_status(db, scope)
 
 
 def run_scheduler(database, maintenance, stop):

@@ -23,3 +23,8 @@
 !/calendar_pdf.py
 !/link.py
 !/test_core.py
+!/household_access.py
+!/test_household.py
+!/test_household.js
+!/ops/reserve-access.conf
+!/ops/reserve-origin.nft

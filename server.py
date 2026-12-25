@@ -123,20 +123,31 @@ class Handler(BaseHTTPRequestHandler):
         post = self.command == "POST"
         h = self.headers
         host = self.server.host
-        health = path == "/health" and not post and h.get("Host") == "127.0.0.1:8775"
+        access = getattr(self.server, "access", None)
+        scope = ""
+        health = (not access and path == "/health" and not post
+                  and h.get_all("Host") == ["127.0.0.1:8775"])
         if not health:
             if (
                 h.get_all("Host") != [host]
-                or h.get_all("Tailscale-User-Login") != [self.server.owner]
-                or h.get("Sec-Fetch-Site") == "cross-site"
+                or (h.get("Sec-Fetch-Site") == "cross-site" and not (
+                    access and not post and h.get("Sec-Fetch-Mode") == "navigate"
+                    and path in ("/", "/index.html", "/?fresh=1")))
                 or (post or "Origin" in h)
                 and h.get_all("Origin") != ["https://" + host]
                 or post
                 and (
-                    h.get("X-Reserve") != "1"
+                    h.get_all("X-Reserve") != ["1"]
                     or h.get_content_type() != "application/json"
                 )
             ):
+                return self.send({}, status=403)
+            if access:
+                scope = access.authenticate(h)
+                if not scope:
+                    return self.send({}, status=403)
+            elif (h.get_all("Tailscale-User-Login") != [self.server.owner]
+                  or "Cf-Access-Jwt-Assertion" in h or "Cf-Access-Authenticated-User-Email" in h):
                 return self.send({}, status=403)
             if (STATE / "maintenance").exists():
                 return self.send(dict(error="Updating"), status=503)
@@ -169,10 +180,10 @@ class Handler(BaseHTTPRequestHandler):
             info = dict(commit=ROOT.name, version=VERSION)
             if path == "/api/notifications":
                 if not post:
-                    return self.send(public_status(db))
+                    return self.send(public_status(db, scope))
                 size = int(h["Content-Length"])
                 check(0 < size <= 8192, "Notification request too large")
-                return self.send(change_notifications(db, json.loads(self.rfile.read(size))))
+                return self.send(change_notifications(db, json.loads(self.rfile.read(size)), scope))
             if post and path == "/api/plan":
                 size = int(h["Content-Length"])
                 check(0 < size <= 32000, "Plan request too large")
@@ -262,10 +273,23 @@ if __name__ == "__main__":
     import threading
     stop = threading.Event()
     server = serve(os.environ["HOST"], os.environ["OWNER"])
+    household = None
+    if os.environ.get("RESERVE_ACCESS_DIR"):
+        try:
+            from household_access import Access, HouseholdServer
+            access = Access(os.environ["RESERVE_ACCESS_AUD"], os.environ["RESERVE_ACCESS_EMAILS"])
+            household = HouseholdServer(os.environ["RESERVE_ACCESS_DIR"], Handler, server.database, access)
+            threading.Thread(target=household.serve_forever, daemon=True).start()
+        except Exception as error:
+            # A connector fault must never disable the existing recovery path.
+            print("Access listener unavailable", type(error).__name__, flush=True)
     worker = threading.Thread(target=run_scheduler, args=(server.database, STATE / "maintenance", stop), daemon=True)
     worker.start()
     try:
         server.serve_forever()
     finally:
         stop.set()
+        if household:
+            household.shutdown()
+            household.server_close()
         server.server_close()

@@ -1,0 +1,26 @@
+# Example system unit. Install separately only after owner approval.
+[Unit]
+Description=CORE connector for RESERVE
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=reserve-tunnel
+LoadCredential=tunnel:/etc/cloudflared/core.token
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file ${CREDENTIALS_DIRECTORY}/tunnel
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+UMask=0077
+MemoryMax=128M
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
