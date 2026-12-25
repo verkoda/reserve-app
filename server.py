@@ -100,6 +100,13 @@ class Handler(BaseHTTPRequestHandler):
             body = json.dumps(body, allow_nan=False).encode()
         self.send_response(status)
         csp = "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
+        # Installers may fetch icons without the Access cookie. Only these
+        # public PNGs may load off-origin, and only as images.
+        if kind.startswith("text/html") or self.path == "/manifest.webmanifest":
+            csp += "; img-src 'self' " + " ".join(
+                f"https://verkoda.github.io/reserve-app/assets/icon-{size}.png"
+                for size in (180, 192, 512)
+            )
         if kind.startswith("text/html"):
             # Permit only the exact embedded critical style, not arbitrary inline CSS.
             critical = re.search(rb'<style id="startup-critical">(.*?)</style>', body, re.S)

@@ -1,5 +1,5 @@
-@font-face{font-family:Manrope;src:url("/assets/manrope.ttf?v=0.0.41") format("truetype");font-weight:200 800;font-display:swap}
-@font-face{font-family:Inter;src:url("/assets/inter.ttf?v=0.0.41") format("truetype");font-weight:100 900;font-display:swap}
+@font-face{font-family:Manrope;src:url("/assets/manrope.ttf?v=0.0.42") format("truetype");font-weight:200 800;font-display:swap}
+@font-face{font-family:Inter;src:url("/assets/inter.ttf?v=0.0.42") format("truetype");font-weight:100 900;font-display:swap}
 :root {
   color-scheme: dark;
   --bg: #29211e;
@@ -1098,7 +1098,7 @@ dt {
    --metal-edge:linear-gradient(155deg,#FFCE9EAB,#794124C9 23%,#57260E65 62%,#794124B0);
    --metal-face:linear-gradient(175deg,#794124A6,#57260EB0 19%,#27180F 65%,#190B02 84%,#79412488);
  }
- body:not(.light)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0A0605 url("/assets/patina-glass.svg?v=0.0.41") center/cover no-repeat}
+ body:not(.light)::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:#0A0605 url("/assets/patina-glass.svg?v=0.0.42") center/cover no-repeat}
  body:not(.light) header{background:linear-gradient(115deg,#190B0233,#0A060566 80%);border-bottom:1px solid #79412446}
  body:not(.light) .wordmark{letter-spacing:.035em;font-weight:700}
  body:not(.light) .brand .eyebrow{letter-spacing:.13em}
@@ -1198,7 +1198,7 @@ dt {
    --copper-finish:linear-gradient(172deg,#C4A693 0%,#A86F50 7%,#794124 23%,#57260E 52%,#3D1C09 78%,#794124 100%);
    --copper-highlight:#D6A17C;
  }
- body:not(.light)::before{background:#0A0605 url("/assets/blackened-copper.png?v=0.0.41") center/cover no-repeat}
+ body:not(.light)::before{background:#0A0605 url("/assets/blackened-copper.png?v=0.0.42") center/cover no-repeat}
  body:not(.light) header{background:linear-gradient(180deg,#0A06052E,#0A06056B);border-bottom-color:#79412450}
  body:not(.light) .panel,body:not(.light) .metric{
    background:var(--blackened-glass);border-color:#79412455;
