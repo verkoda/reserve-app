@@ -225,6 +225,54 @@ class Core(unittest.TestCase):
             "ambiguous or missing",
         )
 
+    def test_installation_icons(self):
+        from html.parser import HTMLParser
+
+        class Links(HTMLParser):
+            def __init__(self):
+                super().__init__()
+                self.links = {}
+
+            def handle_starttag(self, tag, attrs):
+                if tag == "link":
+                    link = dict(attrs)
+                    self.links[link["rel"]] = link
+
+        server = serve("host:8443", "test", self.path, 0)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        icons = {n: f"https://verkoda.github.io/reserve-app/assets/icon-{n}.png"
+                 for n in (180, 192, 512)}
+
+        def fetch(path, authorized=True):
+            conn = http.client.HTTPConnection(*server.server_address)
+            self.addCleanup(conn.close)
+            headers = {"Host": "host:8443"}
+            if authorized:
+                headers["Tailscale-User-Login"] = "test"
+            conn.request("GET", path, headers=headers)
+            response = conn.getresponse()
+            self.assertEqual(response.status, 200 if authorized else 403)
+            self.assertIn("no-store", response.getheader("Cache-Control"))
+            policy = response.getheader("Content-Security-Policy").split("; ")
+            self.assertIn("default-src 'self'", policy)
+            self.assertIn("img-src 'self' " + " ".join(icons.values()), policy)
+            return response.read()
+
+        page = Links()
+        page.feed(fetch("/").decode())
+        touch = page.links["apple-touch-icon"]
+        self.assertEqual((touch["sizes"], touch["href"]), ("180x180", icons[180]))
+        manifest = page.links["manifest"]
+        self.assertEqual(manifest["crossorigin"], "use-credentials")
+        self.assertEqual(manifest["href"], "/manifest.webmanifest")
+        fetch(manifest["href"], authorized=False)
+        app = json.loads(fetch(manifest["href"]))
+        self.assertEqual(app["start_url"], "/")
+        self.assertEqual({i["sizes"]: i["src"] for i in app["icons"]},
+                         {"192x192": icons[192], "512x512": icons[512]})
+
     def test_http(self):
         s = serve("host:8443", "test", self.path, 0)
         threading.Thread(target=s.serve_forever, daemon=True).start()

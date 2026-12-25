@@ -1,7 +1,7 @@
 "use strict";
 // Cache only the public repository's static shell. Never intercept API,
  // exports, POST requests, arbitrary URLs, or authenticated ledger data.
-const VERSION="0.0.41";
+const VERSION="0.0.42";
 const PREFIX="reserve-shell-";
 const CACHE=PREFIX+VERSION;
 const versioned=path=>path+"?v="+VERSION;

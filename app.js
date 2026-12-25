@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.0.41",
+const VERSION = "0.0.42",
   MONTHS = [
     "January",
     "February",
@@ -1515,7 +1515,7 @@ function exportICS() {
     out = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RESERVE//Calendar 0.0.41//EN",
+      "PRODID:-//RESERVE//Calendar 0.0.42//EN",
       "CALSCALE:GREGORIAN",
     ];
   calendarEvents()

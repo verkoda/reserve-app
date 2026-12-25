@@ -7,13 +7,13 @@
   "background_color": "#0A0605",
   "icons": [
     {
-      "src": "/assets/icon-192.png",
+      "src": "https://verkoda.github.io/reserve-app/assets/icon-192.png",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any maskable"
     },
     {
-      "src": "/assets/icon-512.png",
+      "src": "https://verkoda.github.io/reserve-app/assets/icon-512.png",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any maskable"
