@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.0.40",
+const VERSION = "0.0.41",
   MONTHS = [
     "January",
     "February",
@@ -1515,7 +1515,7 @@ function exportICS() {
     out = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RESERVE//Calendar 0.0.40//EN",
+      "PRODID:-//RESERVE//Calendar 0.0.41//EN",
       "CALSCALE:GREGORIAN",
     ];
   calendarEvents()
@@ -1860,7 +1860,7 @@ async function openPushSettings(){
   try{
     pushState=await api("notifications");
     if(!pushState.available)throw Error("Core push transport needs to be configured first.");
-    if(!isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw Error("Open RESERVE as an installed Home Screen web app with Tailscale connected.");
+    if(!isSecureContext||!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window))throw Error("Open RESERVE as an installed Home Screen web app while signed in.");
     if(!matchMedia("(display-mode: standalone)").matches&&navigator.standalone!==true)throw Error("Open RESERVE from its Home Screen icon, not a browser tab.");
     if(Notification.permission==="denied")throw Error("Notifications are blocked. Check iOS Settings → Notifications → RESERVE.");
     pushId();
@@ -2084,7 +2084,7 @@ async function prepareCSVExport(kind){
   const release=()=>{controller.abort();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);};
   dialog.addEventListener("close",release,{once:true});
   try{
-    const res=await fetch(path,{cache:"no-store",credentials:"same-origin",signal:controller.signal});
+    const res=await fetch(path,{cache:"no-store",redirect:"error",credentials:"same-origin",signal:controller.signal});
     if(!res.ok||(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()!=="text/csv")throw Error("CSV unavailable. Check connection and try again.");
     const blob=await res.blob();
     if(!stillOpen())return;
@@ -2118,7 +2118,7 @@ async function prepareCalendarPDF() {
   const panel=$("#pdf-actions");
   const stillOpen=()=>dialog.open&&form.contains(panel);
   try {
-    const res=await fetch("/calendar/"+y+"/"+m+".pdf",{cache:"no-store",credentials:"same-origin"});
+    const res=await fetch("/calendar/"+y+"/"+m+".pdf",{cache:"no-store",redirect:"error",credentials:"same-origin"});
     if(!res.ok||(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()!=="application/pdf")throw Error("PDF unavailable. Check connection and try again.");
     const blob=await res.blob();
     if(!stillOpen())return;
@@ -2178,8 +2178,15 @@ async function api(path, body, signal) {
         body: JSON.stringify({ ...body, revision }),
       }
     : {};
-  const res = await fetch("/api/" + path, { ...opts, cache: "no-store", signal }),
-    value = await res.json();
+  // Never forward financial POST bodies to a sign-in redirect or replay a save.
+  const res = await fetch("/api/" + path, {
+    ...opts, cache: "no-store", credentials: "same-origin", redirect: "manual", signal,
+  });
+  if (res.type === "opaqueredirect" || [401,403].includes(res.status) ||
+      !/^application\/json(?:;|$)/i.test(res.headers.get("content-type") || "")) {
+    throw Error("Access unavailable. Keep this window open and sign in again in a separate window. Check the latest ledger before reapplying edits.");
+  }
+  const value = await res.json();
   if (!res.ok)
     throw Error(value.error || "Access denied or service unavailable");
   return value;
@@ -2382,7 +2389,9 @@ function finishStartup(){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)splash.hidden=true;
   else setTimeout(()=>{splash.hidden=true;},180);
 }
-function startupProblem(message="Connection unavailable. Check Tailscale and try again."){
+function startupProblem(message=location.hostname==="reserve.bakerbuilt.dev"
+  ? "Unable to open the ledger. Check your connection and reload to sign in."
+  : "Connection unavailable. Check Tailscale and try again."){
   const splash=$("#startup");
   if(!splash)return;
   splash.dataset.phase="error";
@@ -2459,7 +2468,7 @@ $("#startup-repair")?.addEventListener("click",async()=>{
     });
     reloadFresh();
   }catch(_){
-    $("#startup-message").textContent="Could not refresh app files. Check Tailscale and reload.";
+    $("#startup-message").textContent="Could not refresh app files. Check your connection and reload.";
     button.disabled=false;
   }
 });
@@ -2487,7 +2496,9 @@ async function sync() {
     }
   } catch (e) {
     online = false;
-    notice("Connection unavailable. Showing last loaded records.");
+    notice(location.hostname==="reserve.bakerbuilt.dev"
+      ? "Showing last loaded records. Check your connection or sign in again in a separate window."
+      : "Connection unavailable. Showing last loaded records.");
     if (db && tab === "settings" && !dialog.open) render();
   }
 }
