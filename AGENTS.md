@@ -8,6 +8,18 @@
 - Obtain explicit owner approval for the merge and deployment before merging. Even documentation commits can deploy. GitHub Pages publishes the repository root and the Pi polls main by commit about once per minute. Recheck live dependencies before changing release procedures.
 - Keep databases, backups containing personal data, real financial records, exports, credentials, keys and secrets outside Git, including test fixtures and commit messages.
 
+## Issue labels
+
+Use only these five labels for issues and pull requests. Preserve existing classifications when reviewing older work.
+
+| Label | Color | Description |
+| --- | --- | --- |
+| `bug` | `#C94C4C` | Something isn’t working correctly. |
+| `enhancement` | `#5185BA` | Improve existing functionality. |
+| `feature` | `#9B75BB` | Introduce new functionality. |
+| `design` | `#BD8C49` | Visual appearance or user experience. |
+| `maintenance` | `#6B7280` | Technical housekeeping and reliability. |
+
 ## Preserve history and recovery
 
 - Verify the released commit on main and its VERSION. Create an annotated `vX.Y.Z` tag there, verify its remote target and publish a GitHub Release describing actual verification. Never move an existing release tag.
