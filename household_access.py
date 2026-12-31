@@ -72,7 +72,10 @@ class Access:
                 or (forwarded and [v.lower() for v in forwarded] != [email])
             ):
                 return None
-            return hashlib.sha256(email.encode()).hexdigest() + ":"
+            push_scope = hashlib.sha256(email.encode()).hexdigest() + ":"
+            # Separate local preferences without sending a mailbox or push identifier.
+            period_scope = hashlib.sha256(("period:" + claims["sub"]).encode()).hexdigest()[:32]
+            return push_scope, period_scope
         except (
             jwt.PyJWTError,
             ValueError,

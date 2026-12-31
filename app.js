@@ -1,5 +1,5 @@
 "use strict";
-const VERSION = "0.0.42",
+const VERSION = "0.0.43",
   MONTHS = [
     "January",
     "February",
@@ -65,6 +65,39 @@ function row(name, day, amount, opts = {}) {
       };
   return r;
 }
+function readPreference(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* Storage is optional. */ }
+}
+let periodScope;
+function restorePeriod(scope) {
+  if (scope === periodScope && db.years[year]) return;
+  periodScope = scope;
+  const saved = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(readPreference("reserve.period." + scope));
+  if (saved && db.years[saved[1]]) {
+    year = Number(saved[1]);
+    month = Number(saved[2]) - 1;
+    return;
+  }
+  const today = new Date();
+  month = today.getMonth();
+  year = today.getFullYear();
+  if (!db.years[year]) year = Math.max(...Object.keys(db.years).map(Number));
+}
+function rememberPeriod() {
+  if (periodScope && db.years[year])
+    writePreference("reserve.period." + periodScope, year + "-" + String(month + 1).padStart(2, "0"));
+}
+function selectPeriod(y, m) {
+  if (!db.years[y] || !Number.isInteger(m) || m < 0 || m > 11) return;
+  const delta = (y - year) * 12 + m - month;
+  year = y;
+  month = m;
+  rememberPeriod();
+  render({jumpToMonth:true, motion:delta > 0 ? "forward" : delta < 0 ? "back" : ""});
+}
 let db,
   revision,
   commit,
@@ -74,11 +107,11 @@ let db,
   tab = "ledger",
   calendarDay = null,
   calendarPeriod = null,
-  hideCleared = localStorage.getItem("reserve.hideCleared") === "true",
+  hideCleared = readPreference("reserve.hideCleared") === "true",
   busy = false,
   online = false,
   updated = false,
-  theme = localStorage.getItem("reserve.theme") || "dark";
+  theme = readPreference("reserve.theme") || "dark";
 const $ = (s) => document.querySelector(s),
   esc = (s) =>
     String(s ?? "").replace(
@@ -1491,6 +1524,7 @@ function newYear() {
         : [];
       db.years[y] = { rows: rs };
       year = y;
+      rememberPeriod();
     },
   );
 }
@@ -1515,7 +1549,7 @@ function exportICS() {
     out = [
       "BEGIN:VCALENDAR",
       "VERSION:2.0",
-      "PRODID:-//RESERVE//Calendar 0.0.42//EN",
+      "PRODID:-//RESERVE//Calendar 0.0.43//EN",
       "CALSCALE:GREGORIAN",
     ];
   calendarEvents()
@@ -1624,24 +1658,12 @@ document.addEventListener("click", (ev) => {
       window.scrollTo(0, 0);
       break;
     case "prev":
-      if (month > 0) {
-        month--;
-        render({jumpToMonth:true,motion:"back"});
-      } else if (db.years[year - 1]) {
-        year--;
-        month = 11;
-        render({jumpToMonth:true,motion:"back"});
-      }
+      if (month > 0) selectPeriod(year, month - 1);
+      else selectPeriod(year - 1, 11);
       break;
     case "next":
-      if (month < 11) {
-        month++;
-        render({jumpToMonth:true,motion:"forward"});
-      } else if (db.years[year + 1]) {
-        year++;
-        month = 0;
-        render({jumpToMonth:true,motion:"forward"});
-      }
+      if (month < 11) selectPeriod(year, month + 1);
+      else selectPeriod(year + 1, 0);
       break;
     case "newyear":
       newYear();
@@ -1656,7 +1678,7 @@ document.addEventListener("click", (ev) => {
       break;
     case "outstanding":
       hideCleared=true;
-      localStorage.setItem("reserve.hideCleared","true");
+      writePreference("reserve.hideCleared","true");
       render();
       $("#bills-heading")?.scrollIntoView({block:"start",behavior:"auto"});
       break;
@@ -1693,7 +1715,7 @@ document.addEventListener("click", (ev) => {
       break;
     case "collapse":
       hideCleared = !hideCleared;
-      localStorage.setItem("reserve.hideCleared", String(hideCleared));
+      writePreference("reserve.hideCleared", String(hideCleared));
       render();
       break;
     case "calendarDay":
@@ -1773,16 +1795,8 @@ document.addEventListener("change", (ev) => {
     render();document.getElementById(t.id)?.focus({preventScroll:true});return;
   }
   if (busy && ["year","month"].includes(ev.target.id)) {render();return;}
-  if (ev.target.id === "year") {
-    const selected=Number(ev.target.value),motion=selected>year?"forward":selected<year?"back":"";
-    year = selected;
-    render({jumpToMonth:true,motion});
-  }
-  if (ev.target.id === "month") {
-    const selected=Number(ev.target.value),motion=selected>month?"forward":selected<month?"back":"";
-    month = selected;
-    render({jumpToMonth:true,motion});
-  }
+  if (t.id === "year") selectPeriod(Number(t.value), month);
+  if (t.id === "month") selectPeriod(year, Number(t.value));
 });
 function convert(data, toCents = false) {
   const d = normalizeBillDates(structuredClone(data)),
@@ -2179,13 +2193,27 @@ async function api(path, body, signal) {
       }
     : {};
   // Never forward financial POST bodies to a sign-in redirect or replay a save.
-  const res = await fetch("/api/" + path, {
-    ...opts, cache: "no-store", credentials: "same-origin", redirect: "manual", signal,
-  });
-  if (res.type === "opaqueredirect" || [401,403].includes(res.status) ||
-      !/^application\/json(?:;|$)/i.test(res.headers.get("content-type") || "")) {
-    throw Error("Access unavailable. Keep this window open and sign in again in a separate window. Check the latest ledger before reapplying edits.");
+  const problem = (kind, message) => Object.assign(Error(message), {kind});
+  let res;
+  try {
+    res = await fetch("/api/" + path, {
+      ...opts, cache: "no-store", credentials: "same-origin", redirect: "manual", signal,
+    });
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw problem("network", "Could not reach RESERVE. Check your connection.");
   }
+  const advice = body ? " Keep this window open and sign in again in a separate window. Check the latest ledger before reapplying edits." : "";
+  if (res.type === "opaqueredirect" || res.status === 401)
+    throw problem("auth", "Sign-in required." + advice);
+  if (res.status === 403)
+    throw problem("denied", "Access denied. Check the account used to sign in." + advice);
+  const isJson = /^application\/json(?:;|$)/i.test(res.headers.get("content-type") || "");
+  if (res.status >= 500 && (!body || !isJson))
+    throw problem("service", body
+      ? "Ledger service unavailable. Check the latest ledger before retrying."
+      : "Ledger service unavailable. Try again shortly.");
+  if (!isJson) throw problem("response", "Unexpected response from RESERVE." + advice);
   const value = await res.json();
   if (!res.ok)
     throw Error(value.error || "Access denied or service unavailable");
@@ -2195,7 +2223,9 @@ function install(value) {
   revision = value.revision;
   db = convert(value.data);
   if(Array.isArray(value.plans)){debtPlans=value.plans;if(!debtPlans.some(p=>p.id===selectedPlanId)){selectedPlanId=debtPlans[0]?.id||null;planPage=0;planScheduleOpen=false;planScheduleMode="live";}}
-  if (!db.years[year]) year = Number(Object.keys(db.years).sort().at(-1));
+  // Mutation responses omit identity. Keep the active selection during edits.
+  if (value.preferenceScope) restorePeriod(value.preferenceScope);
+  else if (!db.years[year]) year = Math.max(...Object.keys(db.years).map(Number));
   if (value.system) system = value.system;
   if (value.commit) commit = value.commit;
   online = true;
@@ -2251,7 +2281,7 @@ window.addEventListener("beforeunload", (e) => {
 });
 $("#theme").onclick = () => {
   theme = theme === "light" ? "dark" : "light";
-  localStorage.setItem("reserve.theme", theme);
+  writePreference("reserve.theme", theme);
   if (db) render();
 };
 $("#import").onchange = async (e) => {
@@ -2389,9 +2419,26 @@ function finishStartup(){
   if(matchMedia("(prefers-reduced-motion: reduce)").matches)splash.hidden=true;
   else setTimeout(()=>{splash.hidden=true;},180);
 }
-function startupProblem(message=location.hostname==="reserve.bakerbuilt.dev"
-  ? "Unable to open the ledger. Check your connection and reload to sign in."
-  : "Connection unavailable. Check Tailscale and try again."){
+let startupPaused = false, waitForNetwork = false, retriedStartup = false;
+const recoveryKey = "reserve.auth.started";
+function recoverSignIn() {
+  // Recheck after the read. An edit may have started while it was in flight.
+  if (location.hostname !== "reserve.bakerbuilt.dev" || document.hidden ||
+      (startupComplete ? annualGestureActive || statusHold : freshLaunch || db) ||
+      busy || dirty || failed || dialog.open || navigator.onLine === false) return false;
+  try {
+    const last = Number(sessionStorage.getItem(recoveryKey));
+    if (last && Date.now() - last < 120000) return false;
+    sessionStorage.setItem(recoveryKey, String(Date.now()));
+  } catch { /* The fresh URL also bounds recovery without storage. */ }
+  startupPaused = true;
+  if (startupComplete) notice("Refreshing sign-in…");
+  else $("#startup-message").textContent = "Refreshing sign-in…";
+  reloadFresh();
+  return true;
+}
+function startupProblem(message){
+  startupPaused = true;
   const splash=$("#startup");
   if(!splash)return;
   splash.dataset.phase="error";
@@ -2401,10 +2448,11 @@ function startupProblem(message=location.hostname==="reserve.bakerbuilt.dev"
   $("#startup-repair").hidden=!("serviceWorker" in navigator && "caches" in window);
 }
 async function loadInitialState(manual=false){
-  if(startupComplete||startupRequest||document.hidden)return;
+  if(startupComplete||startupRequest||document.hidden||(startupPaused&&!manual))return;
+  startupPaused = waitForNetwork = false;
   startupRequest=true;
   const splash=$("#startup");
-  if(manual&&splash){
+  if(splash){
     splash.dataset.phase="loading";
     $("#startup-message").textContent="Opening ledger…";
     $("#startup-retry").hidden=true;
@@ -2415,9 +2463,10 @@ async function loadInitialState(manual=false){
   const deadline=setTimeout(()=>controller.abort(),10000);
   try{
     const value=await api("state",undefined,controller.signal);
+    if (typeof value?.version !== "string") throw Error("Invalid state");
     if (value.version !== VERSION) {
       // Cache-first navigation must never strand a previous-version client.
-      if(!freshLaunch){reloadFresh();return;}
+      if(!freshLaunch){startupPaused=true;reloadFresh();return;}
       startupProblem("New release available. Reload RESERVE to continue.");
       return;
     }
@@ -2426,11 +2475,28 @@ async function loadInitialState(manual=false){
       return;
     }
     install(value);
+    try { sessionStorage.removeItem(recoveryKey); } catch {}
     if(freshLaunch)history.replaceState(null,"","/");
     finishStartup();
   }catch(e){
     online=false;
-    startupProblem();
+    // A backgrounded launch will be checked by the next visibility event.
+    if (document.hidden) return;
+    if (e.kind === "auth" && recoverSignIn()) return;
+    waitForNetwork = e.kind === "network" || e.name === "AbortError" || navigator.onLine === false;
+    // Allow one transient failure on launch, then wait for an explicit signal.
+    if (!manual && !retriedStartup && navigator.onLine !== false &&
+        (waitForNetwork || e.kind === "service")) {
+      retriedStartup = true;
+      $("#startup-message").textContent = waitForNetwork
+        ? "Reconnecting to RESERVE…" : "Ledger service unavailable. Retrying…";
+      return; // The next normal sync tick performs the single retry.
+    }
+    if (waitForNetwork) startupProblem(location.hostname === "reserve.bakerbuilt.dev"
+      ? "Could not reach RESERVE. Check your connection and retry."
+      : "Connection unavailable. Check Tailscale and try again.");
+    else if (e.kind === "auth") startupProblem("Sign-in incomplete. Reload RESERVE to try again.");
+    else startupProblem(e.kind ? e.message : "Could not open the ledger. Retry or reload RESERVE.");
   }finally{
     clearTimeout(deadline);
     startupRequest=false;
@@ -2472,7 +2538,7 @@ $("#startup-repair")?.addEventListener("click",async()=>{
     button.disabled=false;
   }
 });
-async function sync() {
+async function sync(resuming = false) {
   if (busy || dialog.open || failed || document.hidden || annualGestureActive || statusHold) return;
   if (!startupComplete) return loadInitialState();
   try {
@@ -2483,7 +2549,7 @@ async function sync() {
       notice("New version available. Reload when you’re finished editing.");
       return;
     }
-    if (v.revision !== revision || !online) {
+    if (v.revision !== revision || !online || periodScope !== v.preferenceScope) {
       const data = await api("state");
       if (!busy && !dialog.open && !failed && !annualGestureActive && !statusHold && data.revision >= revision)
         install(data);
@@ -2496,13 +2562,21 @@ async function sync() {
     }
   } catch (e) {
     online = false;
-    notice(location.hostname==="reserve.bakerbuilt.dev"
-      ? "Showing last loaded records. Check your connection or sign in again in a separate window."
-      : "Connection unavailable. Showing last loaded records.");
+    if (resuming && e.kind === "auth" && recoverSignIn()) return;
+    const reason = e.kind === "auth"
+      ? "Keep this window open and sign in again in a separate window."
+      : e.kind ? e.message : "Could not refresh the ledger.";
+    notice("Showing last loaded records. " + reason);
     if (db && tab === "settings" && !dialog.open) render();
   }
 }
 prepareShell(); // Do not await update discovery or cache warming before live state.
+window.addEventListener("online", () => {
+  if (waitForNetwork) {
+    startupPaused = false;
+    loadInitialState(true);
+  }
+});
 sync();
 setInterval(sync, 5000);
-document.addEventListener("visibilitychange", sync);
+document.addEventListener("visibilitychange", () => sync(true));
