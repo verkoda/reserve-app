@@ -115,6 +115,7 @@ class Household(unittest.TestCase):
             "/ledger.csv",
             "/template.csv",
             "/calendar/2026/1.pdf",
+            *("/annual/2026/" + kind + ".pdf" for kind in ("report","ledger","archive")),
             "/health",
             *("/api/" + p for p in ("notifications", "system", "version", "state")),
         ]:
@@ -230,6 +231,8 @@ class Household(unittest.TestCase):
             self.assertEqual(self.request("/ledger.csv", token)[0], 200)
             year = next(iter(winner["data"]["years"]))
             self.assertEqual(self.request(f"/calendar/{year}/1.pdf", token)[0], 200)
+            for kind in ("report", "ledger", "archive"):
+                self.assertEqual(self.request(f"/annual/{year}/{kind}.pdf", token)[0], 200)
 
     @patch("notifications.transport_config", return_value={"public": "fixture"})
     def test_independent_devices(self, _):

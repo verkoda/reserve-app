@@ -6,6 +6,7 @@ from core import connect, read, write, guard, check, Conflict, DB
 from transfer import preview, export
 from plans import list_plans, mutate_plan
 from calendar_pdf import generate
+from annual_pdf import generate_annual
 from notifications import public_status, change as change_notifications, run_scheduler
 
 ROOT = Path(__file__).resolve().parent
@@ -238,6 +239,12 @@ class Handler(BaseHTTPRequestHandler):
                     export(read(db)[1] if path == "/ledger.csv" else None),
                     "text/csv; charset=utf-8",
                 )
+            annual = re.fullmatch(r"/annual/([0-9]{4})/(report|ledger|archive)\.pdf", path)
+            if annual:
+                _, data = read(db)
+                if annual[1] not in data["years"]:
+                    return self.send({}, status=404)
+                return self.send(generate_annual(data, int(annual[1]), annual[2]), "application/pdf")
             match = re.fullmatch(r"/calendar/(\d{4})/(1[012]|[1-9])\.pdf", path)
             if match:
                 return self.send(

@@ -1,8 +1,8 @@
-# RESERVE MCP v0.0.1 — private, read-only pilot
+# RESERVE v0.0.45 — private, read-only MCP pilot
 
 This is a separate, opt-in MCP server. It does not alter RESERVE Core, the ledger
-schema, app version, existing browser authentication, notification service, or
-deployment units. No network listener, write tool, bank credentials, raw ledger
+schema, existing browser authentication, notification service, or
+existing deployment units. The application version and static shell advance to 0.0.45. No network listener, write tool, bank credentials, raw ledger
 export, notes, or production records are included. The five tools are read-only:
 
 - get_bills_due: inclusive date range, with overdue entries from the first day
@@ -120,3 +120,64 @@ intentionally authorized by the owner. Record results without exposing amounts.
 Rollback: disable the private plugin, stop/revoke the separate tunnel/runtime key,
 and remove its local profile/env. Do not modify the database, existing Core
 service, Cloudflare or Tailscale. No schema rollback is necessary.
+
+
+## 4. Raspberry Pi bridge while CORE is being prepared
+
+The Pi 3B preflight reported a 64-bit kernel with ARMHF Python 3.13.5.
+Official ARM64 tunnel-client v0.0.23 and its companion executed. The verified
+combined candidate passed 9 MCP, 25 Core, 6 household and 10 JS suites.
+This is evidence of functional compatibility, not a deployed tunnel.
+
+The operator's isolated ARMHF installation used SDK 1.29.0 and PyPI wheels,
+with verified distro copies of cryptography 43.0.0 and cffi backend 1.17.1.
+The official PyPI-only CFFI wheel install failed. Do not assume those copies
+or an arbitrary pip resolver result are a supported production lock.
+
+Before creating the dedicated fixture environment, reproduce that isolated
+build on the host with system site packages disabled. Record the complete
+resolved package versions, exact ARMHF wheel filenames and SHA-256 digests,
+distribution package versions (including revision and architecture), package
+provenance and exact installed-file manifest for distribution-provided Python
+modules. Verify the actual sources and extension ABI, run pip check and all
+nine MCP tests. Retain a private build manifest with the runtime files.
+Use official package sources only, prefer binary wheels; no native compilation
+or changes to Core's Python. Rebuild from verified updated distro packages
+and rerun tests after relevant security updates; do not leave stale copied
+extensions indefinitely. If the environment cannot be recreated, stop.
+
+The optional static unit ops/reserve-fixture-trial.service is a supervised,
+30-minute, fictional-data-only template. It is not installed by ops/deploy.py.
+Use a dedicated non-login account and root-owned code, venv, binary and profile
+under the distinct fixture paths specified in the unit. Validate every path and
+permission on the host. Fix the profile's stdio command to the isolated Python
+and reserve_mcp.py --fixture only. Validate the installed tunnel CLI's profile
+option and credential file-reference support first; the profile must reference
+the systemd credential file, never contain a secret. No production data paths,
+network listener, public ingress or live-enable environment variable.
+
+The watchdog samples service-cgroup aggregate RSS and host MemAvailable once
+per second. It ends the service on >=192 MiB aggregate RSS, <150 MiB available
+host RAM, or monitoring failure. RSS may double-count shared pages; the guard
+is conservative but cannot enforce instantaneous memory limits. The static
+service uses no restart policy and expires after 30 minutes. A human must
+actively supervise memory, service health, and real fixture connectivity,
+and stop the trial immediately on any degradation. Confirm systemd kills the
+entire cgroup on exit, including the companion process. Keep it disabled
+between trials. Record peak RSS, minimum host available memory and service
+health before/during/after; do not record credentials or actual financial data.
+
+Persistent operation is prohibited until a hard memory controller is verified
+on the host, resource limits have been measured under load, and the owner
+approves the deployment. The current Pi did not expose an enforceable memory
+controller. The watchdog supports --require-hard-limit for a future
+persistent configuration; merely specifying MemoryMax in a unit is not proof
+that it is enforced. Do not change kernel boot flags or reboot the shared Pi
+without a separately reviewed plan and owner approval. If that gate cannot
+be met, use the forthcoming Intel CORE for unattended operation.
+
+The static fixture trial does not authorize live mode. The owner-only
+authorization, restricted credentials, billing verification, negative access
+tests and separate live-data approval in section 3 still apply. A supervised
+trial is not a way to bypass the security boundary. Stop the separate unit
+and revoke its dedicated runtime key for rollback; do not touch RESERVE Core.
