@@ -31,3 +31,8 @@
 
 !/annual_pdf.py
 !/test_annual.js
+
+!/requirements-mcp.txt
+!/reserve_mcp.py
+!/test_reserve_mcp.py
+!/test_mcp_supervise.py

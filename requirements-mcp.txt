@@ -1,0 +1,2 @@
+# Separate optional runtime; do not change RESERVE Core's system Python.
+mcp==1.29.0
