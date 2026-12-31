@@ -19,6 +19,7 @@ from core import (
 from server import serve, mutate
 from transfer import preview, export
 from calendar_pdf import generate, adaptive_calendar
+from annual_pdf import annual_model, generate_annual, money
 from link import process
 from ops.backup import retain, snapshot
 
@@ -35,6 +36,57 @@ class Core(unittest.TestCase):
         self.rev, self.d = read(self.db)
         self.y = next(iter(self.d["years"]))
         self.rs = self.d["years"][self.y]["rows"]
+
+    def test_annual_archive(self):
+        for name, kind, include, debt, renewal, amount in [
+            ("Income", "income", True, False, None, 600000),
+            ("Loan", "bill", True, True, None, 40000),
+            ("Renewal", "bill", True, False, 5, 12999),
+            ("Unknown", "bill", True, False, None, None),
+            ("Excluded", "bill", False, False, None, 99999),
+            ("Zero", "bill", True, False, None, 0),
+        ]:
+            r = row(name, kind)
+            r.update(include=include, debt=debt, annualMonth=renewal)
+            for m in range(12):
+                r["months"][m].update(amount=amount, status="forecast" if m==11 else "cleared")
+            self.rs.append(r)
+        before = json.dumps(self.d, sort_keys=True)
+        model = annual_model(self.d, self.y)
+        self.assertEqual(model["totals"], dict(income=7200000, bills=492999, debt=480000,
+                                                after=6707001, unknown=12, forecast=3))
+        self.assertEqual(model["detail"][0]["name"], "Excluded")
+        self.assertEqual(model["comparable"], 0)
+        self.assertEqual(money(-123456), "-$1,234.56")
+        for kind in ("report", "ledger", "archive"):
+            pdf = generate_annual(self.d, self.y, kind)
+            self.assertTrue(pdf.startswith(b"%PDF"))
+            self.assertIn(b"%%EOF", pdf)
+        self.assertEqual(json.dumps(self.d, sort_keys=True), before)
+        # Long records and large numbers are rendered, with continuation pages.
+        for i in range(85):
+            r = row("Long label " * 10 + str(i))
+            r["months"][0]["amount"] = 999999999999
+            self.rs.append(r)
+        pdf = generate_annual(self.d, self.y, "archive")
+        self.assertGreater(pdf.count(b"/Type /Page"), 4)
+
+    def test_annual_comparison(self):
+        r = row("Example bill")
+        for c in r["months"]:
+            c.update(amount=1000, status="cleared")
+        self.rs.append(r)
+        prev = str(int(self.y)-1)
+        old = row("Example bill")
+        for c in old["months"]:
+            c.update(amount=2000, status="cleared")
+        self.d["years"][prev] = dict(rows=[old])
+        r["months"][0]["status"] = "forecast"
+        old["months"][1]["amount"] = None
+        self.d["debts"] = [dict(history=[[self.y+"-01-01", 10000],[self.y+"-12-01", 3000]])]
+        m = annual_model(self.d, self.y)
+        self.assertEqual((m["comparable"], m["change"]), (10,-10000))
+        self.assertEqual((m["debt_count"],m["debt_change"]), (1,-7000))
 
     def test_ledger(self):
         for name, v in [
@@ -312,6 +364,17 @@ class Core(unittest.TestCase):
         self.assertTrue(
             get("/calendar/" + self.y + "/1.pdf", **h)[1].startswith(b"%PDF")
         )
+        saved = read(self.db)
+        for kind in ("report", "ledger", "archive"):
+            path = f"/annual/{self.y}/{kind}.pdf"
+            self.assertEqual(get(path)[0], 403)
+            status, pdf = get(path, **h)
+            self.assertEqual(status, 200)
+            self.assertTrue(pdf.startswith(b"%PDF"))
+        self.assertEqual(get("/annual/1900/archive.pdf", **h)[0], 404)
+        self.assertEqual(get("/annual/" + self.y + "/other.pdf", **h)[0], 404)
+        self.assertEqual(read(self.db), saved)
+
 
     def test_debt_plan_persistence_and_revision(self):
         from plans import mutate_plan, list_plans
