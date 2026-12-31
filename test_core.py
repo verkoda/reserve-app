@@ -1,4 +1,4 @@
-import datetime as dt, io, json, tempfile, unittest, uuid, threading, http.client, base64
+import datetime as dt, io, json, tempfile, unittest, uuid, threading, http.client, base64, re
 from pathlib import Path
 from unittest.mock import patch
 import openpyxl
@@ -19,7 +19,7 @@ from core import (
 from server import serve, mutate
 from transfer import preview, export
 from calendar_pdf import generate, adaptive_calendar
-from annual_pdf import annual_model, generate_annual, money
+from annual_pdf import annual_model, generate_annual, money, plan_ledger, ledger_groups
 from link import process
 from ops.backup import retain, snapshot
 
@@ -69,7 +69,42 @@ class Core(unittest.TestCase):
             r["months"][0]["amount"] = 999999999999
             self.rs.append(r)
         pdf = generate_annual(self.d, self.y, "archive")
-        self.assertGreater(pdf.count(b"/Type /Page"), 4)
+        self.assertGreater(len(re.findall(rb"/Type /Page\b", pdf)), 2)
+
+    def test_annual_one_sheet_layout(self):
+        def model(count, long=False):
+            rows=[]
+            for i in range(count):
+                r=row(f"Synthetic {i:03d} "+("Extensive descriptive label for a recurring household obligation " if long else ""),
+                      "income" if i==0 else "bill")
+                for m,c in enumerate(r["months"]):
+                    c.update(amount=720000 if i==0 else 999 if m==0 else 2000, status="cleared")
+                rows.append(r)
+            return {"years": {self.y: {"rows":rows}}, "debts":[]}
+        def pages(pdf):
+            return len(re.findall(rb"/Type /Page\b", pdf))
+        for n in (13, 25, 30):
+            d=model(n)
+            layout=plan_ledger(annual_model(d,self.y))
+            self.assertEqual((layout.w,layout.h),(792,612))
+            self.assertTrue(layout.fits(ledger_groups(annual_model(d,self.y))))
+            self.assertGreaterEqual(layout.font,6.5)
+            self.assertEqual(pages(generate_annual(d,self.y,"ledger")),1)
+            self.assertEqual(pages(generate_annual(d,self.y,"archive")),2)
+        d=model(43)
+        layout=plan_ledger(annual_model(d,self.y))
+        self.assertEqual((layout.w,layout.h),(1224,792))
+        self.assertTrue(layout.fits(ledger_groups(annual_model(d,self.y))))
+        self.assertEqual(pages(generate_annual(d,self.y,"ledger")),1)
+        # No horizontal or vertical clipping with long names and extreme cents.
+        d=model(85,long=True)
+        for r in d["years"][self.y]["rows"]:
+            for c in r["months"]:
+                c["amount"]=999999999999
+        layout=plan_ledger(annual_model(d,self.y))
+        self.assertGreaterEqual(layout.font,6.5)
+        self.assertGreaterEqual(layout.label_w,120)
+        self.assertGreater(pages(generate_annual(d,self.y,"ledger")),1)
 
     def test_annual_comparison(self):
         r = row("Example bill")

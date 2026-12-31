@@ -377,7 +377,7 @@ function annual() {
     year +
     " · Annual ledger</h1>" +
     monthNav() + '</div>' +
-    '<div class="toolbar annual-toolbar"><div class="group"><button class="primary" data-act="addbill">+ Bill</button><button data-act="addincome">+ Income</button><button type="button" data-act="annualReview">Annual Review</button></div><small class="mobile-title">Tap an amount to edit; tap status to cycle or hold for more.</small><small class="desktop-only">USD · Click an amount to edit; click a symbol to cycle, right-click for all statuses.</small></div>'+
+    '<div class="toolbar annual-toolbar"><div class="group"><button class="primary" data-act="addbill">+ Bill</button><button data-act="addincome">+ Income</button><button type="button" data-act="annualReview">Export</button></div><small class="mobile-title">Tap an amount to edit; tap status to cycle or hold for more.</small><small class="desktop-only">USD · Click an amount to edit; click a symbol to cycle, right-click for all statuses.</small></div>'+
     '<div class="panel scroll annual-scroll" data-year="'+year+'" role="region" aria-label="Scrollable annual ledger" tabindex="0"><table class="matrix annual-matrix"><colgroup><col class="annual-name-col">'+MONTHS.map(()=>'<col class="annual-month-col">').join("")+'<col class="annual-total-col"></colgroup><thead><tr><th class="sticky" scope="col">Line item / Due</th>' +
     MONTHS.map((n,m) => '<th scope="col" data-month="'+m+'"'+(m===month?' class="selected-month" aria-current="date"':'')+'>' + n.slice(0, 3).toUpperCase() + "</th>").join("") +
     '<th scope="col">Annual</th></tr></thead><tbody>' + group("Bills") +
@@ -2135,80 +2135,66 @@ async function prepareCalendarPDF() {
   onSubmit=null;
   form.innerHTML='<h2>Export calendar PDF</h2><p class="muted">'+MONTHS[m-1]+' '+y+' · Landscape Letter</p><div id="pdf-actions" class="pdf-actions"><p role="status">Preparing PDF…</p></div><button type="button" data-act="close">Done / Back to calendar</button>';
   openEditor();
-  const panel=$("#pdf-actions");
+  return presentPDF("/calendar/"+y+"/"+m+".pdf",name,$("#pdf-actions"));
+}
+// Shared calendar/annual PDF completion screen. Both download locally and use
+// the native share sheet when supported; neither navigates away from RESERVE.
+async function presentPDF(path,name,panel){
   const stillOpen=()=>dialog.open&&form.contains(panel);
-  try {
-    const res=await fetch("/calendar/"+y+"/"+m+".pdf",{cache:"no-store",redirect:"error",credentials:"same-origin"});
-    if(!res.ok||(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()!=="application/pdf")throw Error("PDF unavailable. Check connection and try again.");
-    const blob=await res.blob();
-    if(!stillOpen())return;
-    const file=new File([blob],name,{type:"application/pdf"});
-    const url=URL.createObjectURL(file);
-    dialog.addEventListener("close",()=>setTimeout(()=>URL.revokeObjectURL(url),30000),{once:true});
-    panel.innerHTML='<p role="status" id="pdf-message">PDF ready. Share a copy to print, send or save it.</p><button type="button" class="primary" id="pdf-share">Share / Print PDF</button><a class="pdf-download" id="pdf-download" download>Download PDF</a>';
-    const share=panel.querySelector("#pdf-share"),download=panel.querySelector("#pdf-download"),message=panel.querySelector("#pdf-message");
-    download.href=url;download.download=name;
-    let supported=false;
-    try{supported=typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]});}catch(e){}
-    if(!supported){share.hidden=true;message.textContent="File sharing is unavailable in this browser. Download the PDF, then open it in Files or Safari to share or print.";}
-    share.onclick=()=>{
-      try{
-        navigator.share({files:[file]}).then(()=>{message.textContent="PDF shared. Tap Done to return.";}).catch(e=>{if(e.name!=="AbortError")message.textContent="Sharing unavailable. Use Download PDF, then share or print the saved file.";});
-      }catch(e){message.textContent="Sharing unavailable. Use Download PDF, then share or print the saved file.";}
-    };
-  }catch(e){if(stillOpen())panel.innerHTML='<p role="status">'+esc(e.message)+'</p>';}
-}
-// Annual Review exports one saved server snapshot, not browser-only edits.
-function openAnnualReview(){
-  if(busy||dialog.open||!db)return;
-  if(failed){notice("Resolve unsaved changes before exporting the annual archive.");return;}
-  onSubmit=null;
-  form.innerHTML='<h2>Annual Review · '+esc(String(year))+'</h2><p class="muted">Printable records for the selected year. Includes known forecasts; not a bank statement.</p>'+
-    '<div id="annual-export-options" class="annual-export-options" data-year="'+esc(String(year))+'">'+
-    '<button type="button" data-act="annualPDF" data-id="report"><strong>Annual report</strong><small>Year-end summary, patterns and review opportunities</small></button>'+
-    '<button type="button" data-act="annualPDF" data-id="ledger"><strong>Annual ledger</strong><small>Every line item, all twelve months and statuses</small></button>'+
-    '<button type="button" class="primary" data-act="annualPDF" data-id="archive"><strong>Complete archive</strong><small>Report and ledger in one PDF</small></button></div>'+
-    '<div id="annual-export-result" class="pdf-actions" aria-live="polite"></div><button type="button" data-act="close">Done / Back to Annual</button>';
-  openEditor();
-}
-async function prepareAnnualPDF(kind){
-  if(!["report","ledger","archive"].includes(kind)||!dialog.open||busy||failed)return;
-  const options=form.querySelector("#annual-export-options"),panel=form.querySelector("#annual-export-result");
-  if(!options||!panel||options.dataset.loading==="true")return;
-  const y=options.dataset.year;
-  if(!/^\d{4}$/.test(y))return;
-  const name="RESERVE-"+y+"-annual-"+kind+".pdf",stillOpen=()=>dialog.open&&form.contains(panel);
-  const buttons=options.querySelectorAll("button");
-  let url=null;
-  options.dataset.loading="true";
-  buttons.forEach(b=>b.disabled=true);
-  panel.innerHTML='<p role="status">Preparing PDF…</p>';
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),60000);
+  let url=null;
   const release=()=>{controller.abort();if(url)setTimeout(()=>URL.revokeObjectURL(url),30000);};
   dialog.addEventListener("close",release,{once:true});
   try{
-    const res=await fetch("/annual/"+y+"/"+kind+".pdf",{cache:"no-store",redirect:"error",credentials:"same-origin",signal:controller.signal});
+    const res=await fetch(path,{cache:"no-store",redirect:"error",credentials:"same-origin",signal:controller.signal});
     if(!res.ok||(res.headers.get("content-type")||"").split(";")[0].trim().toLowerCase()!=="application/pdf")throw Error("PDF unavailable. Check connection and try again.");
     const blob=await res.blob();
     if(!stillOpen())return;
     const file=new File([blob],name,{type:"application/pdf"});
     url=URL.createObjectURL(file);
-    panel.innerHTML='<p role="status" id="annual-pdf-message">PDF ready to save, share or print.</p><button type="button" class="primary" id="annual-pdf-share">Share / Print PDF</button><a class="pdf-download" id="annual-pdf-download" download>Download PDF</a>';
-    const share=panel.querySelector("#annual-pdf-share"),download=panel.querySelector("#annual-pdf-download"),message=panel.querySelector("#annual-pdf-message");
+    panel.innerHTML='<p role="status" id="pdf-message">PDF ready. Share a copy to print, send or save it.</p><button type="button" class="primary" id="pdf-share">Share / Print PDF</button><a class="pdf-download" id="pdf-download" download>Download PDF</a>';
+    const share=panel.querySelector("#pdf-share"),download=panel.querySelector("#pdf-download"),message=panel.querySelector("#pdf-message");
     download.href=url;download.download=name;
     let supported=false;
     try{supported=typeof navigator.share==="function"&&typeof navigator.canShare==="function"&&navigator.canShare({files:[file]});}catch(_){}
-    if(!supported){share.hidden=true;message.textContent="PDF ready. Download it, then open the saved file to share or print.";}
+    if(!supported){share.hidden=true;message.textContent="File sharing is unavailable in this browser. Download the PDF, then open it in Files or Safari to share or print.";}
     share.onclick=async()=>{
-      try{await navigator.share({files:[file]});if(stillOpen())message.textContent="PDF shared.";}
-      catch(e){if(stillOpen()&&e.name!=="AbortError")message.textContent="Sharing unavailable. Use Download PDF.";}
+      try{await navigator.share({files:[file]});if(stillOpen())message.textContent="PDF shared. Tap Done to return.";}
+      catch(e){if(stillOpen()&&e.name!=="AbortError")message.textContent="Sharing unavailable. Use Download PDF, then share or print the saved file.";}
     };
   }catch(e){
-    if(stillOpen())panel.innerHTML='<p role="status">'+esc(e.name==="AbortError"?"PDF request timed out. Choose an export to retry.":e.message)+'</p>';
+    if(stillOpen())panel.innerHTML='<p role="status">'+esc(e.name==="AbortError"?"PDF request timed out. Tap Done and try again.":e.message)+'</p>';
   }finally{
     clearTimeout(timeout);
-    if(stillOpen()){options.dataset.loading="false";buttons.forEach(b=>b.disabled=false);queueEditorFit();}
+    if(stillOpen())queueEditorFit();
   }
+}
+// Annual export uses one saved server snapshot, not browser-only edits.
+function openAnnualReview(){
+  if(busy||dialog.open||!db)return;
+  if(failed){notice("Resolve unsaved changes before exporting the annual archive.");return;}
+  onSubmit=null;
+  form.innerHTML='<h2>Export annual records · '+esc(String(year))+'</h2>'+
+    '<div id="annual-export-options" class="annual-export-options" data-year="'+esc(String(year))+'">'+
+    '<button type="button" data-act="annualPDF" data-id="report"><strong>Annual report</strong><small>Year-end summary, patterns and review opportunities</small></button>'+
+    '<button type="button" data-act="annualPDF" data-id="ledger"><strong>Annual ledger</strong><small>Every line item, all twelve months and statuses</small></button>'+
+    '<button type="button" class="primary" data-act="annualPDF" data-id="archive"><strong>Complete archive</strong><small>Report and ledger in one PDF</small></button></div>'+
+    '<button type="button" data-act="close">Cancel</button>';
+  openEditor();
+}
+async function prepareAnnualPDF(kind){
+  const names={report:"Annual report",ledger:"Annual ledger",archive:"Complete archive"};
+  if(!Object.hasOwn(names,kind)||!dialog.open||busy||failed)return;
+  const options=form.querySelector("#annual-export-options");
+  if(!options)return;
+  const y=options.dataset.year;
+  if(!/^\d{4}$/.test(y))return;
+  const name="RESERVE-"+y+"-annual-"+kind+".pdf";
+  const paper=kind==="report"?"Landscape Letter":"Landscape · fits one ledger sheet when possible";
+  // Replace the choice dialog with precisely the calendar's PDF completion screen.
+  form.innerHTML='<h2>Export '+names[kind].toLowerCase()+' PDF</h2><p class="muted">'+esc(y)+' · '+paper+'</p><div id="pdf-actions" class="pdf-actions"><p role="status">Preparing PDF…</p></div><button type="button" data-act="close">Done / Back to Annual</button>';
+  queueEditorFit();
+  return presentPDF("/annual/"+y+"/"+kind+".pdf",name,$("#pdf-actions"));
 }
 let saveFeedbackTimer=0;
 function setSaveFeedback(state){

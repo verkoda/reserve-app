@@ -3,6 +3,7 @@ import calendar
 import datetime as dt
 import io
 import os
+from dataclasses import dataclass
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen.canvas import Canvas
@@ -84,18 +85,107 @@ def wrap(text, width, size=8, font=REG):
     return lines + [current]
 
 
+def ledger_groups(model):
+    groups = [
+        ("01  INCOME", model["income"], [("TOTAL INCOME", "income")]),
+        ("02  TRACKED BILLS", model["tracked"], [
+            ("TOTAL BILLS", "bills"), ("Debt in bills", "debt"), ("AFTER BILL PAY", "after")]),
+    ]
+    if model["detail"]:
+        groups.append(("03  DETAIL ONLY / EXCLUDED FROM TOTALS", model["detail"], []))
+    return groups
+
+
+def ledger_total(r):
+    count = sum(applies(r, m) for m in range(12))
+    miss = missing(r)
+    return "?" if miss == count else money(known(r), False) + ("*" if miss else "")
+
+
+@dataclass(frozen=True)
+class LedgerLayout:
+    w: int
+    h: int
+    font: float
+    line: float
+    row: float
+    label_w: float
+    total_w: float
+    cell_w: float
+
+    @property
+    def header_y(self):
+        # The compact masthead and KPI strip leave most of the sheet for rows.
+        return self.h - 109
+
+    @property
+    def section(self):
+        return self.row + 1
+
+    @property
+    def table_y(self):
+        return self.header_y - 15
+
+    def lines(self, r):
+        return wrap(r["name"], self.label_w-10, self.font)
+
+    def height(self, r):
+        return max(self.row, self.row-self.line + self.line*len(self.lines(r)))
+
+    def required_height(self, groups):
+        return sum(self.section + sum(self.height(r) for r in rows) +
+                   self.row*len(summaries) for _, rows, summaries in groups)
+
+    def fits(self, groups):
+        return self.table_y - self.required_height(groups) >= 62
+
+
+def plan_ledger(model):
+    """Largest readable one-sheet landscape layout, then safe continuation.
+
+    Fit to Letter first, then 11x17. No month, amount, status, total or row is
+    dropped; the 6.5pt minimum is a deliberate printed-page readability floor.
+    """
+    groups = ledger_groups(model)
+    rows = model["income"] + model["tracked"] + model["detail"]
+    def units(s, font=REG):
+        return pdfmetrics.stringWidth(s, font, 1)
+    # Measure the actual formatted values, including commas, sign and unknowns.
+    cell_max = max([units("?")] + [
+        units(money(c["amount"], False)) for r in rows
+        for m, c in enumerate(r["months"]) if applies(r, m) and c["amount"] is not None])
+    summary_max = max(units(money(t[k], False)) for t in model["months"] for k in KEYS[:4])
+    total_max = max([units(ledger_total(r), BOLD) for r in rows] + [
+        units(money(model["totals"][k], False), BOLD) for k in KEYS[:4]] +
+        [units("YEAR TOTAL", BOLD)])
+    label_max = max([units(r["name"]) for r in rows] + [units("OBLIGATION / INCOME", BOLD)])
+    fallback = None
+    for w, h in ((792, 612), (1224, 792)):
+        # Try normal spacing, then denser row spacing before smaller fonts.
+        for font, line, row_h in ((8, 10, 15), (8, 9, 12), (7.5, 8.5, 11.5),
+                                  (7, 8, 10.5), (6.5, 7.5, 9.5)):
+            min_cell = max(cell_max*font + 12, summary_max*font + 6, 28)
+            total_w = max(65, total_max*font + 12)
+            available = w-56-total_w-12*min_cell
+            if available < 120:
+                continue
+            label_w = min(available, 220 if w == 792 else 300,
+                          max(133, label_max*font + 10))
+            cell_w = (w-56-label_w-total_w)/12
+            layout = LedgerLayout(w, h, font, line, row_h, label_w, total_w, cell_w)
+            fallback = layout
+            if layout.fits(groups):
+                return layout
+    if fallback is None:
+        raise ValueError("Annual ledger amounts exceed supported print width")
+    return fallback
+
+
 class Archive:
     def __init__(self, model, year, output, kind, preview=False):
         self.data, self.year = model, str(year)
         self.preview = preview
-        # Large values get a wider paper size, not cropped numbers.
-        amounts = [abs(v) for t in model["months"] + [model["totals"]]
-                   for k, v in t.items() if k in KEYS[:4]]
-        for r in model["income"] + model["tracked"] + model["detail"]:
-            amounts += [known(r)] + [c["amount"] or 0 for c in r["months"]]
-        self.w, self.h = (1224, 792) if any(
-            pdfmetrics.stringWidth(money(v, False), REG, 7) > 36 for v in amounts
-        ) else (792, 612)
+        self.w, self.h = 792, 612
         self.p = Canvas(output, pagesize=(self.w, self.h), pageCompression=1)
         self.p.setTitle(f"RESERVE {year} Annual {kind.title()}")
         self.p.setAuthor("RESERVE")
@@ -219,71 +309,88 @@ class Archive:
         self.footer()
 
     def ledger(self):
-        label_w = 133 if self.w == 792 else 180
-        total_w = 65 if self.w == 792 else 100
-        cell_w = (self.right-self.left-label_w-total_w)/12
+        layout = plan_ledger(self.data)
+        self.w, self.h = layout.w, layout.h
+        self.right = self.w-28
+        self.p.setPageSize((self.w, self.h))
+        label_w, total_w, cell_w = layout.label_w, layout.total_w, layout.cell_w
         first = self.left+label_w
+        font = layout.font
         def start():
-            y = self.header("ANNUAL LEDGER")
-            self.txt(self.left, y, "JANUARY – DECEMBER  |  USD", 8, MUTED, BOLD)
-            self.txt(self.right, y, f"{self.data['totals']['unknown']} unknown / {self.data['totals']['forecast']} forecasts in totals", 8, MUTED, right=True)
-            y -= 9
-            self.rect(self.left, y-20, self.right-self.left, 20, "#39291F")
-            self.txt(self.left+5, y-13, "OBLIGATION / INCOME", 7.3, IVORY, BOLD)
+            self.page += 1
+            h = self.h
+            draw_brand_mark(self.p, 27, h-53, 38)
+            self.txt(67, h-33, "reserve.", 19, font=BOLD)
+            self.txt(68, h-45, "HOUSEHOLD LEDGER", 7, MUTED, BOLD)
+            self.txt(self.right, h-31, self.year, 24, font=BOLD, right=True)
+            self.txt(self.right, h-45, "ANNUAL LEDGER" + (" / FICTIONAL DATA" if self.preview else ""),
+                     8, COPPER, BOLD, right=True)
+            self.rule(h-53)
+            width = (self.right-self.left-18)/4
+            for n, (label, key) in enumerate(zip(
+                ("GROSS PAY", "GROSS BILLS", "DEBT IN BILLS", "AFTER BILL PAY"), KEYS)):
+                x = self.left+n*(width+6)
+                self.rect(x, h-88, width, 29, IVORY)
+                self.txt(x+7, h-68, label, 6.8, MUTED, BOLD)
+                self.txt(x+7, h-81, money(self.data["totals"][key]), 12, COPPER if n == 3 else INK,
+                         BOLD, width=width-14)
+            paper = "Landscape Letter" if self.w == 792 else "Landscape 11 × 17"
+            self.txt(self.left, h-101, f"JANUARY – DECEMBER  |  USD  |  {paper}", 7, MUTED, BOLD)
+            self.txt(self.right, h-101, f"{self.data['totals']['unknown']} unknown / {self.data['totals']['forecast']} forecasts in totals", 7, MUTED, right=True)
+            y = layout.header_y
+            self.rect(self.left, y-15, self.right-self.left, 15, "#39291F")
+            self.txt(self.left+5, y-10, "OBLIGATION / INCOME", font, IVORY, BOLD)
             for m in range(12):
-                self.txt(first+(m+1)*cell_w-4, y-13, calendar.month_abbr[m+1].upper(), 7.2, IVORY, BOLD, right=True)
-            self.txt(self.right-5, y-13, "YEAR TOTAL", 7.3, IVORY, BOLD, right=True)
-            return y-20
+                self.txt(first+(m+1)*cell_w-3, y-10, calendar.month_abbr[m+1].upper(), font, IVORY, BOLD, right=True)
+            self.txt(self.right-5, y-10, "YEAR TOTAL", font, IVORY, BOLD, right=True)
+            return layout.table_y
         def section(y, label):
-            self.rect(self.left, y-17, self.right-self.left, 17, BAND)
-            self.txt(self.left+5, y-11.5, label, 8, COPPER, BOLD)
-            return y-17
-        groups = [("01  INCOME", self.data["income"], [("TOTAL INCOME","income")]),
-                  ("02  TRACKED BILLS", self.data["tracked"], [("TOTAL BILLS","bills"),("Debt in bills","debt"),("AFTER BILL PAY","after")]),
-                  ("03  DETAIL ONLY / EXCLUDED FROM TOTALS", self.data["detail"], [])]
+            self.rect(self.left, y-layout.section, self.right-self.left, layout.section, BAND)
+            self.txt(self.left+5, y-(layout.section+font)/2+0.5, label, font, COPPER, BOLD)
+            return y-layout.section
+        def fit(y, height, group):
+            if y-height >= 62:
+                return y
+            self.footer(True)
+            return section(start(), group+" / CONTINUED")
         y = start()
-        for group, rows, summaries in groups:
-            first_height = max(16, 7+10*len(wrap(rows[0]["name"], label_w-10))) if rows else 16
-            if y-17-first_height < 62:
+        for group, rows, summaries in ledger_groups(self.data):
+            first_height = layout.height(rows[0]) if rows else layout.row
+            if y-layout.section-first_height < 62:
                 self.footer(True)
                 y = start()
             y = section(y, group)
             for i,r in enumerate(rows):
-                lines = wrap(r["name"], label_w-10)
-                height = max(16, 7+10*len(lines))
-                if y-height < 62:
-                    self.footer(True)
-                    y = section(start(), group+" / CONTINUED")
+                lines, height = layout.lines(r), layout.height(r)
+                y = fit(y, height, group)
                 base = y-height
+                baseline = y-(layout.row+font)/2+0.5
                 self.rect(self.left, base, self.right-self.left, height, STRIPE if i%2==0 else "#FFFFFF")
                 self.rect(self.right-total_w, base, total_w, height, TOTAL)
                 for j,line in enumerate(lines):
-                    self.txt(self.left+5, y-11-j*10, line)
+                    self.txt(self.left+5, baseline-j*layout.line, line, font)
                 for m,c in enumerate(r["months"]):
                     x = first+m*cell_w
                     if not applies(r,m):
-                        self.txt(x+cell_w-3, y-11, "-", 7.3, MUTED, right=True)
+                        self.txt(x+cell_w-3, baseline, "-", font, MUTED, right=True)
                         continue
                     letter,color = STATUS[c["status"]]
-                    self.txt(x+2, y-11, letter, 6, color, BOLD)
-                    self.txt(x+cell_w-3, y-11, "?" if c["amount"] is None else money(c["amount"],False),
-                             7.3, right=True, width=cell_w-11)
-                count = sum(applies(r,m) for m in range(12))
-                miss = missing(r)
-                value = "?" if miss==count else money(known(r),False)+("*" if miss else "")
-                self.txt(self.right-5, y-11, value, 7.5, font=BOLD, right=True, width=total_w-10)
+                    self.txt(x+2, baseline, letter, max(5.5, font-.8), color, BOLD)
+                    self.txt(x+cell_w-3, baseline, "?" if c["amount"] is None else money(c["amount"],False),
+                             font, right=True)
+                self.txt(self.right-5, baseline, ledger_total(r), font, font=BOLD, right=True)
                 y = base
             for label,key in summaries:
-                if y-16 < 62:
-                    self.footer(True)
-                    y = section(start(), group+" / CONTINUED")
-                self.rect(self.left, y-16, self.right-self.left, 16, "#EBDCC8" if key=="after" else "#F2E9DD")
-                self.txt(self.left+5, y-10.5, label, 7.7, font=BOLD)
+                y = fit(y, layout.row, group)
+                baseline = y-(layout.row+font)/2+0.5
+                self.rect(self.left, y-layout.row, self.right-self.left, layout.row,
+                          "#EBDCC8" if key=="after" else "#F2E9DD")
+                self.txt(self.left+5, baseline, label, font, font=BOLD)
                 for m,t in enumerate(self.data["months"]):
-                    self.txt(first+(m+1)*cell_w-3, y-10.5, money(t[key],False), 7.3, right=True, width=cell_w-5)
-                self.txt(self.right-5, y-10.5, money(self.data["totals"][key],False), 7.5,
-                         font=BOLD, right=True, width=total_w-10)
-                y -= 16
+                    self.txt(first+(m+1)*cell_w-3, baseline, money(t[key],False), font, right=True)
+                self.txt(self.right-5, baseline, money(self.data["totals"][key],False),
+                         font, font=BOLD, right=True)
+                y -= layout.row
         self.footer(True)
 
 
