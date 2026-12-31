@@ -28,3 +28,6 @@
 !/test_household.js
 !/ops/reserve-access.conf
 !/ops/reserve-origin.nft
+
+!/annual_pdf.py
+!/test_annual.js

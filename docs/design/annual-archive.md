@@ -35,3 +35,9 @@ Keep the Annual Ledger as the granular archival source; optional Annual Report i
 ## Acceptance
 
 Reference PDF is visual authority. Verify actual PDF output with live-model fixtures and sample data (never publish private financial exports); match totals to annual workspace; check status semantics, exclusions, forecast and unknowns, long names, overflow, grayscale readability, all pages. No application implementation or version increment until separately authorized.
+
+## Owner-requested refinement — December 31, 2026 (pending review)
+
+The Annual tab has one Export button. Its dialog offers Annual report, Annual ledger and Complete archive. Selecting one replaces the choices with the same shared PDF completion screen used by Calendar: native Share / Print PDF (including save through the share sheet), Download PDF fallback, and Done / Back to Annual. The selected year is captured when the options open.
+
+Prioritize a single landscape sheet for the complete ledger: compact masthead and KPI strip, content-measured column widths, wrapped names, and adaptive row spacing and type size. Try landscape US Letter first; use landscape 11 × 17 only when needed to fit the complete ledger. For unusually large ledgers, repeat headings and continue on landscape pages rather than truncate a row or use type below 6.5 pt (status symbols excepted). All 12 months stay together on every page. The separate report remains Letter; complete archive may have mixed landscape paper sizes. This design refinement is not merge or deployment approval.
