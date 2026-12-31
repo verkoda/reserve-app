@@ -190,6 +190,18 @@ class Household(unittest.TestCase):
             with HouseholdServer(directory, Handler, self.db, self.access) as server:
                 self.assertEqual(os.stat(server.server_address).st_mode & 0o777, 0o660)
 
+    def test_local_preference_scope(self):
+        def scope(email, route="/api/state"):
+            status, result = self.request(route, self.token(email))
+            self.assertEqual(status, 200)
+            self.assertNotIn("preferenceScope", result.get("data", {}))
+            return result["preferenceScope"]
+
+        first = scope(A)
+        self.assertRegex(first, r"^[a-f0-9]{32}$")
+        self.assertEqual(first, scope(A, "/api/version"))
+        self.assertNotEqual(first, scope(B))
+
     def test_concurrent_ledger_and_serve(self):
         tokens = [self.token(A), self.token(B)]
         barrier = threading.Barrier(2)

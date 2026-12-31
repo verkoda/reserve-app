@@ -132,6 +132,7 @@ class Handler(BaseHTTPRequestHandler):
         host = self.server.host
         access = getattr(self.server, "access", None)
         scope = ""
+        period_scope = "owner"
         health = (not access and path == "/health" and not post
                   and h.get_all("Host") == ["127.0.0.1:8775"])
         if not health:
@@ -150,9 +151,10 @@ class Handler(BaseHTTPRequestHandler):
             ):
                 return self.send({}, status=403)
             if access:
-                scope = access.authenticate(h)
-                if not scope:
+                identity = access.authenticate(h)
+                if not identity:
                     return self.send({}, status=403)
+                scope, period_scope = identity
             elif (h.get_all("Tailscale-User-Login") != [self.server.owner]
                   or "Cf-Access-Jwt-Assertion" in h or "Cf-Access-Authenticated-User-Email" in h):
                 return self.send({}, status=403)
@@ -206,6 +208,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(
                     dict(
                         **info,
+                        preferenceScope=period_scope,
                         revision=db.execute("select revision from ledger").fetchone()[0]
                     )
                 )
@@ -223,6 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(
                     dict(
                         **info,
+                        preferenceScope=period_scope,
                         revision=rev,
                         system=system(),
                         data=d if path.endswith("state") else None,
