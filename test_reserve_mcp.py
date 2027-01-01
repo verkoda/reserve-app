@@ -1,4 +1,5 @@
 """Synthetic-only query, SQLite and genuine MCP stdio smoke tests."""
+from contextlib import closing
 import datetime as dt
 import json
 import os
@@ -139,7 +140,7 @@ class ReadOnlySQLite(unittest.TestCase):
             path = Path(directory) / "fake.db"
             marker = Path(directory) / "maintenance"
             _, data = fictional_snapshot()
-            with sqlite3.connect(path) as db:
+            with closing(sqlite3.connect(path)) as db, db:
                 db.execute("CREATE TABLE ledger (id INTEGER PRIMARY KEY, revision INTEGER, body TEXT)")
                 db.execute("INSERT INTO ledger VALUES (1, 12, ?)", (json.dumps(validate(data)),))
             before = path.read_bytes()
@@ -196,6 +197,29 @@ class Stdio(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("Live mode disabled", result.stderr)
         self.assertEqual(result.stdout, "")
+
+    def test_rejected_modes_need_no_sdk(self):
+        # -E -S removes PYTHONPATH and site packages. An eager SDK import would
+        # fail before the explicit policy denial, even on a fast test machine.
+        server = Path(__file__).with_name("reserve_mcp.py")
+        env = dict(os.environ)
+        env.pop("RESERVE_MCP_ENABLE_LIVE", None)
+        cases = [
+            (["--live", "--database", "/tmp/nonexistent.db",
+              "--maintenance-marker", "/tmp/nonexistent-marker"], "Live mode disabled"),
+            (["--fixture", "--database", "/tmp/nonexistent.db"], "Fixture mode never accepts"),
+            (["--fixture", "--maintenance-marker", "/tmp/nonexistent-marker"],
+             "Fixture mode never accepts"),
+        ]
+        for args, reason in cases:
+            with self.subTest(args=args):
+                result = subprocess.run(
+                    [sys.executable, "-E", "-S", "-B", str(server), *args],
+                    env=env, capture_output=True, text=True, timeout=15,
+                )
+                self.assertEqual(result.returncode, 2)
+                self.assertIn(reason, result.stderr)
+                self.assertEqual(result.stdout, "")
 
 
 if __name__ == "__main__":
