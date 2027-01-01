@@ -102,13 +102,47 @@ possible. The SQLite connection uses URI mode=ro and PRAGMA query_only. The
 server will not create a database, migrate or write it. It checks the configured
 maintenance marker before and after each read, and validates the ledger schema.
 
-Only after the owner approves live access, configure the local runtime environment
-RESERVE_MCP_ENABLE_LIVE=1 and the separate profile command with --live,
---database /verified/path/to/reserve.db and --maintenance-marker
-/verified/path/to/maintenance. Live defaults to disabled; the argument paths must
-be absolute. Do not use a shell environment variable visible to unauthorized
-local processes or persist a key in the repository. Do not modify existing
-RESERVE/Tailscale/Cloudflare authentication or main service.
+### Protected integration candidate (review only)
+
+Stdio is fixture-only, including when the former live environment flag is set.
+Do not reuse the fixture profile. The new resource application is an ASGI
+factory with no listener, production configuration or credentials. It uses
+the installed optional MCP, PyJWT and cryptography packages. Test in the
+isolated Pi checkout with the optional runtime:
+
+```sh
+python -B -m unittest test_reserve_owner test_reserve_mcp test_mcp_supervise
+python3 -B ops/check_owner_wal.py
+```
+
+Before any real use:
+
+1. Connect an owner-controlled OAuth issuer supporting the private client's
+   authorization code flow with PKCE and the exact RESERVE resource. Pin its
+   RSA public key and key ID, issuer, owner subject, client ID and audience
+   from verified settings. Require RS256 at+jwt access tokens with only
+   reserve.read and a lifetime of at most one hour. Test key rotation in
+   isolation and stop the service on revocation or key change. The verifier
+   checks offline signatures and expiry without online revocation lookup.
+2. Use a separate supervised profile with a private HTTP transport. Verify
+   authorization forwarding, protected resource discovery, owner login,
+   expiry and wrong-user denial end to end using fictional data first.
+   Never log tokens or response bodies. No public listener. Do not expose
+   credentials or database mounts to the tunnel client.
+3. For a bounded trial, ops/reserve_wal.py holds a separate read-only
+   connection as the database owner. SQLite may create normal WAL and SHM
+   sidecars in that directory. The helper holds no open read transaction.
+   Bind only the required directories read-only into the reader sandbox,
+   hiding unrelated files and secrets. Verify that marker creation is
+   visible. Bind a directory rather than an individual database file.
+   Use guarded_reader with absolute verified paths and explicit live opt-in
+   only after authorization. Stop the entire group when the helper exits,
+   deployment starts or the supervisor disconnects. No unattended service
+   without enforceable memory limits. No unit or profile is installed here.
+4. Limit output to names, dates, amounts, status, forecasts, totals, history
+   and revision metadata. Exclude notes, exports and write operations.
+   Roll back by stopping the separate processes and revoking the integration.
+   Never restore an older ledger for a code rollback.
 
 Acceptance: compare responses to the live app for a date range, partial
 payments, zero/unknown amounts and annual renewal; compare revision; verify
