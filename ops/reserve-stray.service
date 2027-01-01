@@ -1,0 +1,40 @@
+[Unit]
+Description=RESERVE Stray authenticated fictional preflight
+Requires=reserve-stray.socket
+After=reserve-stray.socket
+StartLimitIntervalSec=300
+StartLimitBurst=3
+
+[Service]
+User=reserve-fixture
+Group=reserve-fixture
+WorkingDirectory=/opt/reserve-stray/src
+EnvironmentFile=/etc/reserve-stray/owner.env
+Environment=RESERVE_EDGE_MODE=fixture
+UnsetEnvironment=RESERVE_MCP_ENABLE_LIVE
+ExecStart=/usr/bin/python3 -I -B /opt/reserve-stray/src/ops/mcp_supervise.py --pass-socket --require-hard-limit -- /opt/reserve-fixture/venv/bin/python -E -s -B /opt/reserve-stray/src/reserve_edge.py
+MemoryHigh=144M
+MemoryMax=192M
+MemorySwapMax=0
+OOMPolicy=stop
+CPUQuota=50%
+TasksMax=24
+RuntimeMaxSec=30min
+Restart=no
+KillMode=control-group
+TimeoutStopSec=12s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectHome=yes
+ProtectSystem=strict
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectKernelModules=yes
+RestrictSUIDSGID=yes
+RestrictNamespaces=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+InaccessiblePaths=-/etc/reserve-fixture -/var/lib/reserve-fixture -/run/reserve-access -/mnt/household
+LimitCORE=0

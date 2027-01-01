@@ -1,0 +1,11 @@
+[Unit]
+Description=Private RESERVE Stray connector socket
+
+[Socket]
+ListenStream=/run/reserve-stray/mcp.sock
+SocketUser=root
+SocketGroup=reserve-tunnel
+SocketMode=0660
+DirectoryMode=0711
+RemoveOnStop=yes
+Backlog=8

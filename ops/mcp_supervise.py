@@ -61,6 +61,7 @@ def trip(rss, available):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--pass-socket", action="store_true")
     parser.add_argument("--require-hard-limit", action="store_true")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args()
@@ -77,7 +78,8 @@ def main():
         if trip(*sample(directory)):
             print("MCP watchdog: insufficient initial memory", flush=True)
             return GUARD_TRIP
-        child = subprocess.Popen(command, start_new_session=True)
+        child = subprocess.Popen(command, start_new_session=True,
+                                 pass_fds=(3,) if args.pass_socket else ())
         while child.poll() is None:
             rss, available = sample(directory)
             if trip(rss, available):

@@ -306,7 +306,12 @@ class Ledger:
 def build_server(ledger: Ledger, **settings):
     # Denied launches must reach argparse's error path without initializing the SDK.
     from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp.server import Settings
     from mcp.types import ToolAnnotations
+
+    # FastMCP is a forward reference on the SDK's lifespan setting. Resolve
+    # it after importing the class, before pydantic-settings reads sources.
+    Settings.model_rebuild()
 
     read_only = ToolAnnotations(
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False

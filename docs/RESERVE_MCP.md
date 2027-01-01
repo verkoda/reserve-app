@@ -1,8 +1,8 @@
-# RESERVE v0.0.45 — private, read-only MCP pilot
+# RESERVE v0.0.46 — private, read-only MCP pilot
 
 This is a separate, opt-in MCP server. It does not alter RESERVE Core, the ledger
 schema, existing browser authentication, notification service, or
-existing deployment units. The application version and static shell advance to 0.0.45. No network listener, write tool, bank credentials, raw ledger
+existing deployment units. The application version and static shell advance to 0.0.46. The origin uses a private Unix socket. No TCP listener, write tool, bank credentials, raw ledger
 export, notes, or production records are included. The five tools are read-only:
 
 - get_bills_due: inclusive date range, with overdue entries from the first day
@@ -85,15 +85,11 @@ Keep the earlier public-docs connectivity test until the new plugin is proven.
 
 ## 3. Live data: STOP for separate owner/security approval
 
-The stdio process has no independent end-user identity or OAuth verifier.
-Tunnel/workspace authorization is a transport and account-level trust boundary,
-not a substitute for per-user authorization on a shared plugin. Do NOT enable
-live mode until an operator has confirmed that only the intended authenticated
-owner can discover/use the private tunnel and plugin (including negative access
-tests), that no shared organization/workspace or public endpoint is associated,
-and the risk of disclosing the selected ledger fields to ChatGPT is approved.
-If this boundary cannot be established, design independent caller authentication
-before live use; do not bypass the requirement.
+Stdio is permanently fictional. The protected deployment uses a separate
+Cloudflare Access application with Managed OAuth, a private ChatGPT plugin,
+and independent signature and owner checks at the origin. An authenticated
+household web session alone cannot authorize the MCP application. Keep the
+plugin private. Never publish a listener outside the authenticated route.
 
 Verify the actual installed host, ledger path, and maintenance marker, permissions,
 systemd isolation and SQLite WAL read-only compatibility without changing Core's
@@ -102,33 +98,33 @@ possible. The SQLite connection uses URI mode=ro and PRAGMA query_only. The
 server will not create a database, migrate or write it. It checks the configured
 maintenance marker before and after each read, and validates the ledger schema.
 
-### Protected integration candidate (review only)
+### Protected integration
 
-Stdio is fixture-only, including when the former live environment flag is set.
-Do not reuse the fixture profile. The new resource application is an ASGI
-factory with no listener, production configuration or credentials. It uses
-the installed optional MCP, PyJWT and cryptography packages. Test in the
+Use only fictional data while configuring the connection. The optional
+runtime uses the MCP SDK, PyJWT, cryptography and Uvicorn. To test on an
 isolated Pi checkout with the optional runtime:
 
 ```sh
-python -B -m unittest test_reserve_owner test_reserve_mcp test_mcp_supervise
+python -B -m unittest test_reserve_edge test_reserve_owner test_reserve_mcp test_mcp_supervise
 python3 -B ops/check_owner_wal.py
 ```
 
-Before any real use:
-
-1. Connect an owner-controlled OAuth issuer supporting the private client's
-   authorization code flow with PKCE and the exact RESERVE resource. Pin its
-   RSA public key and key ID, issuer, owner subject, client ID and audience
-   from verified settings. Require RS256 at+jwt access tokens with only
-   reserve.read and a lifetime of at most one hour. Test key rotation in
-   isolation and stop the service on revocation or key change. The verifier
-   checks offline signatures and expiry without online revocation lookup.
-2. Use a separate supervised profile with a private HTTP transport. Verify
-   authorization forwarding, protected resource discovery, owner login,
-   expiry and wrong-user denial end to end using fictional data first.
-   Never log tokens or response bodies. No public listener. Do not expose
-   credentials or database mounts to the tunnel client.
+1. Give the separate hostname one exact owner email policy, email PIN,
+   a 12-hour session, managed OAuth with S256 and only the redirect URI
+   displayed by the private ChatGPT client. Disable local redirects, device
+   grants and cache. Require the dedicated audience in the tunnel. Keep
+   the household app and its route separate. Pin the owner email hash and
+   audience outside Git in a root-only environment file. The hash is for
+   identity matching, never a substitute for signature verification.
+2. Use the static reserve-stray socket and service for supervised fictional
+   testing only. Stop the socket with the service to prevent reactivation.
+   The tunnel account alone can connect to the socket. The ASGI origin
+   validates the Cloudflare application assertion against the fixed tenant's
+   HTTPS keys and checks the signed owner email, time, audience and issuer
+   before tool dispatch. The alternative direct bearer verifier in
+   reserve_owner.py is not used by this route. Test unauthorized requests,
+   owner login, plugin discovery and the fictional January 2030 bill query.
+   Keep access logs, token logging and request/response capture disabled.
 3. For a bounded trial, ops/reserve_wal.py holds a separate read-only
    connection as the database owner. SQLite may create normal WAL and SHM
    sidecars in that directory. The helper holds no open read transaction.
@@ -215,3 +211,17 @@ authorization, restricted credentials, billing verification, negative access
 tests and separate live-data approval in section 3 still apply. A supervised
 trial is not a way to bypass the security boundary. Stop the separate unit
 and revoke its dedicated runtime key for rollback; do not touch RESERVE Core.
+
+
+## Moving to Intel CORE
+
+Build a clean, architecture-specific environment from official dependencies.
+Never copy ARM binaries. Confirm memory accounting and enforce the aggregate
+limit, then repeat the fictional OAuth, authentication denial, WAL, backup and
+watchdog checks. Stage the new origin without routing traffic. During an
+approved maintenance window quiesce writes, verify a fresh encrypted backup
+and restore to the new host, compare schema, revision and integrity privately,
+and enable exactly one authoritative writer. Switch the protected route after
+private health checks. Retain the Pi offline for rollback. If the new writer
+accepted edits, reconcile a verified current snapshot before any cutback.
+Recheck the owner identity, tools, household access and backups for 24 hours.
