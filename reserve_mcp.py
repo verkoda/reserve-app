@@ -6,7 +6,6 @@ import calendar
 from contextlib import closing
 from datetime import date, datetime, timezone
 from pathlib import Path
-import os
 import sqlite3
 from typing import Any, Callable
 
@@ -304,15 +303,20 @@ class Ledger:
                 "comparison_rule": "Exact name, included bills only; compare matched recorded months; forecasts excluded; incomplete months flagged."}
 
 
-def build_server(ledger: Ledger):
+def build_server(ledger: Ledger, **settings):
     # Denied launches must reach argparse's error path without initializing the SDK.
     from mcp.server.fastmcp import FastMCP
+    from mcp.server.fastmcp.server import Settings
     from mcp.types import ToolAnnotations
+
+    # FastMCP is a forward reference on the SDK's lifespan setting. Resolve
+    # it after importing the class, before pydantic-settings reads sources.
+    Settings.model_rebuild()
 
     read_only = ToolAnnotations(
         readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False
     )
-    mcp = FastMCP("RESERVE", instructions=INSTRUCTIONS, log_level="WARNING")
+    mcp = FastMCP("RESERVE", instructions=INSTRUCTIONS, log_level="WARNING", **settings)
 
     @mcp.tool(annotations=read_only, structured_output=True)
     def get_bills_due(start_date: str, end_date: str, include_overdue: bool = True,
@@ -358,7 +362,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture", action="store_true", help="Fictional 2030 data only")
-    mode.add_argument("--live", action="store_true", help="Explicitly opt into actual ledger after approval")
+    mode.add_argument("--live", action="store_true", help="Rejected on stdio")
     parser.add_argument("--database", type=Path)
     parser.add_argument("--maintenance-marker", type=Path)
     args = parser.parse_args()
@@ -367,11 +371,7 @@ def main():
             parser.error("Fixture mode never accepts a database or maintenance path.")
         ledger = Ledger(fictional_snapshot, "fictional")
     else:
-        if not (args.database and args.maintenance_marker and os.environ.get("RESERVE_MCP_ENABLE_LIVE") == "1"):
-            parser.error("Live mode disabled; explicit approved live configuration is required.")
-        if not args.database.is_absolute() or not args.maintenance_marker.is_absolute():
-            parser.error("Live configuration requires absolute paths.")
-        ledger = Ledger(lambda: snapshot_from_db(args.database, args.maintenance_marker), "live")
+        parser.error("Live mode disabled on stdio; caller authentication required.")
     # stdio is intentional. Never expose a TCP listener or unauthenticated URL.
     build_server(ledger).run(transport="stdio")
 
